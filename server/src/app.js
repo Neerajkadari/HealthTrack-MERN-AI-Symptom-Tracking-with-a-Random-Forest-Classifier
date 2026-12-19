@@ -28,6 +28,7 @@ const doctorRoutes = require('./routes/doctor');
 const adminRoutes = require('./routes/admin');
 const assessmentRoutes = require('./routes/assessments');
 const openSymptomRoutes = require('./routes/openSymptoms');
+const docsRoutes = require('./routes/docs');
 const mlRoutes = require('./routes/ml');
 const healthRoutes = require('./routes/health');
 const { notFoundHandler, errorHandler } = require('./middleware/errors');
@@ -74,6 +75,10 @@ function createApp() {
       next();
     });
   }
+
+  // 3b. API documentation, before the static files and the SPA fallback so that
+  //     /docs is not swallowed by the React app in production.
+  app.use('/', docsRoutes);
 
   // 4. Routes. Each file owns one area of the API.
   app.use('/api/health', healthRoutes);   // public: used by Railway

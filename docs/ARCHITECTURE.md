@@ -33,6 +33,8 @@ Take "a patient saves a symptom":
 - **`services/`** holds the logic that needs both the database and the model (assessments) or neither (analytics arithmetic).
 - **`routes/`** validate input, check roles, call one service, and shape the response. No business logic lives in a route.
 - **`client/src/api.js`** is the only place that calls `fetch`, so auth headers, error shapes and session expiry are handled once.
+- **`routes/docs.js`** serves `/docs`, `/redoc` and `/openapi.json` from the app itself. The specification is a file beside the routes, and a test compares it with the router stack in both directions, so a new route cannot ship undocumented.
+- **`server/test/e2e-server.js`** is the browser tests' server: the real app in production mode, on a throwaway in-memory database with the demo accounts seeded. It is a test harness, not a second way to run the product.
 
 ## Decisions and trade-offs
 
@@ -51,7 +53,7 @@ Take "a patient saves a symptom":
 | An audit log written in the same request as the action | Accountability is part of the product in a healthcare-shaped app; a separate log pipeline could silently miss events | Every route that matters has to remember to call it. The rows hold no clinical text |
 | Token revocation on sign-out | A JWT cannot be un-signed, so the honest way to end a session early is a small revoked-token collection checked on every request | One extra indexed lookup per request, and a TTL index to keep the collection small |
 | Failed sign-in lockout per email | An attacker with many addresses is not slowed by an IP limit, and an office behind one address is punished by it | The counter is in memory, so a restart clears it; a multi-instance deployment needs a shared store |
-| A third role, admin, with a narrow scope | Someone has to create doctor accounts and switch a departed employee off; a public form that can mint clinical access would be a hole | Admins see accounts and counts only, never symptom text. There is no audit log yet |
+| A third role, admin, with a narrow scope | Someone has to create doctor accounts and switch a departed employee off; a public form that can mint clinical access would be a hole | Admins see accounts and counts only, never symptom text. Every admin action is written to the audit log they can read |
 | In-memory rate limiter | No Redis to run | Per process, not per cluster |
 | A built-in MongoDB for local runs (`server/src/dev/local-db.js`) | A Windows user should not have to install MongoDB to see the app; `start.bat` starts it and keeps the data in `server/.data/mongo` | One 80 MB download on first use, and about 300 MB of disk. The deployed app never uses this path: `MONGODB_URI` points at the Railway database or Atlas. |
 
@@ -63,6 +65,18 @@ Take "a patient saves a symptom":
 - Search input is escaped before it becomes a regular expression, so a typed `.*` cannot become a wildcard query.
 - The API returns one error shape and never includes a stack trace or a database message.
 - `JWT_SECRET` must be set in production. Without it the server warns loudly and uses a random per-process secret, which works but signs everyone out on each deploy.
+
+## How it is tested
+
+Three suites, each one command:
+
+| Suite | What it runs | Command |
+|---|---|---|
+| API | 60 tests over routes, validation, roles and the model, against a real in-memory MongoDB | `npm run test:api` |
+| Components | 14 tests over the React pages with a simulated browser (Vitest + Testing Library) | `npm run test:client` |
+| Browser | 22 tests driving Chromium through the real app: each role's sign-in, logging a symptom, the empty state, a doctor reviewing a record, admin account changes and the audit log, the two documentation pages, and the clinic at phone width | `npm run test:e2e` |
+
+`npm run test:all` runs all three, and `run_tests.bat` does the same on Windows. The browser suite starts the app itself, so there is nothing to start first, and it never touches a real database.
 
 ## What would change at real scale
 

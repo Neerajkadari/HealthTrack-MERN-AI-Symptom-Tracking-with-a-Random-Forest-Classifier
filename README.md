@@ -5,7 +5,8 @@ Patient symptom tracking that clinicians can follow. Patients log how they feel;
 This is a **MERN rebuild** of an earlier HealthTrack that used FastAPI, SQLAlchemy, SQLite and a scikit-learn model in Python. Same product, different stack: **MongoDB, Express, React, Node**.
 
 - Live URL: **https://healthtrack-mern.onrender.com** (see [docs/DEPLOY-RENDER.md](docs/DEPLOY-RENDER.md))
-- Screenshots: [`screenshots/`](screenshots), including the admin portal (`12`-`14`) and the doctor's model page (`16`)
+- Screenshots: [`screenshots/`](screenshots), including the admin portal (`12`-`14`), the doctor's model page (`16`), the empty-state dashboard (`17`), the clinic on a phone (`18`) and the two API documentation pages (`19`, `20`)
+- API documentation is part of the app: **https://healthtrack-mern.onrender.com/docs** (Swagger UI, every route can be tried from the page) and **/redoc** (the same specification as one readable document). The specification lives in `server/src/docs/openapi.json`, beside the routes it describes, and a test fails if the two ever disagree.
 - Deployed on Render with the database on MongoDB Atlas: one Node service that also serves the React build.
 
 ## What it does
@@ -44,7 +45,9 @@ Rules the app enforces:
 2. Double-click **`setup.bat`**. It checks Node.js (and offers to install it), checks every project file and lists anything missing, creates the settings file, installs the dependencies (asking first), makes sure the trained model exists, builds the web app, and offers the one-time download of the built-in database.
 3. Double-click **`start.bat`**. It starts the database, starts the web server, waits until the app actually answers, then opens **http://localhost:8080**.
 
-No MongoDB installation, no account, no terminal. Two windows open (`HealthTrack database` and `HealthTrack app`); close both to stop everything. Entries are kept in `server\.data\mongo`, so they survive a restart.
+No MongoDB installation, no account, no terminal. Two windows open (`HealthTrack database` and `HealthTrack app`); close both to stop everything, or double-click **`stop.bat`** if you no longer have those windows. Entries are kept in `server\.data\mongo`, so they survive a restart.
+
+To check the project, double-click **`run_tests.bat`**. It runs the API tests, the component tests and the browser tests in that order, and says which suite failed. The first browser run offers to download Chromium (about 130 MB) once.
 
 ### Two database modes
 
@@ -114,7 +117,8 @@ healthtrack-mern/
 │   │   ├── middleware/         auth, errors, rate limit
 │   │   ├── lib/                errors, validation, async wrapper
 │   │   └── ml/                 forest.js, model.js, safety.js, train.js, data/
-│   └── test/                   42 API and model tests (node:test + real MongoDB)
+│   ├── test/                   60 API and model tests (node:test + real MongoDB)
+│   │   └── e2e-server.js       the server the browser tests drive, with an in-memory database
 ├── client/                     React app (Vite)
 │   └── src/
 │       ├── pages/patient/      dashboard, record, history, insights, profile
@@ -122,10 +126,15 @@ healthtrack-mern/
 │       ├── components/         UI kit, layout, SVG trend chart
 │       ├── api.js              one fetch wrapper, one error type
 │       └── auth.jsx            session context
+├── e2e/
+│   └── specs/                  browser tests: sign-in per role, symptom, review, admin, docs, phone
 ├── docs/                       architecture, data model, API, ML, interview guide, deploy
 ├── screenshots/                every page, captured from the running app
 ├── setup.bat                   Windows: checks everything, installs, builds
 ├── start.bat                   Windows: starts the database and the app, opens the browser
+├── stop.bat                    Windows: stops the app and the built-in database
+├── run_tests.bat               Windows: runs the API, component and browser test suites
+├── playwright.config.js        how the browser tests start the app and drive Chromium
 ├── railway.json                build and start commands for Railway
 └── .env.example                every setting, documented
 ```
@@ -142,6 +151,11 @@ healthtrack-mern/
 | `npm run seed` | Creates the demo doctor and three demo patients with sample entries. Safe to run twice. |
 | `npm run train` | Retrains the model from `server/src/ml/data/` and rewrites `model.json`. |
 | `npm test` | Runs the API and model tests against an in-memory MongoDB. |
+| `npm run test:api` | The same API tests, named for the full run. |
+| `npm run test:client` | Component tests (Vitest + Testing Library) for the React pages. |
+| `npm run test:e2e` | Builds the client, then runs the browser tests (Playwright) against a throwaway server on port 4100. |
+| `npm run test:all` | All three suites in order. |
+| `npm run build:client` | Builds the React app into `client/dist` without reinstalling dependencies. |
 
 ## Documentation
 

@@ -15,3 +15,8 @@ server/.data/
 # Editor and OS noise
 .DS_Store
 .vscode/
+
+# Browser test output (screenshots and traces of a failed run)
+test-results/
+playwright-report/
+blob-report/

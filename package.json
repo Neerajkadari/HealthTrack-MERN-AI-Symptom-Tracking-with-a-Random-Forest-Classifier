@@ -15,6 +15,15 @@
     "train": "node server/src/ml/train.js",
     "test": "npm --prefix server test",
     "dev:db": "node server/src/dev/local-db.js",
-    "evaluate": "npm --prefix server run evaluate"
+    "evaluate": "npm --prefix server run evaluate",
+    "test:client": "npm --prefix client run test",
+    "test:api": "npm --prefix server test",
+    "test:all": "npm run test:api && npm run test:client && npm run test:e2e",
+    "build:client": "npm --prefix client run build",
+    "test:e2e": "npm run build:client && playwright test",
+    "test:e2e:install": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

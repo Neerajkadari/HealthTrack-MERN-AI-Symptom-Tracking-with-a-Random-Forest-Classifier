@@ -71,6 +71,21 @@ export default function Dashboard() {
         </div>
       </header>
 
+      {/* A patient with no entries gets one clear starting point instead of a
+          page of zeros. This is the empty state the original project showed. */}
+      {summary.totalEntries === 0 ? (
+        <Card title="Nothing logged yet" subtitle="Your dashboard fills in as soon as you record something.">
+          <div className="empty-start">
+            <p className="empty-title">Start with one symptom</p>
+            <p className="muted">
+              Describe what you feel in your own words, and set how bad it is from 1 to 10. HealthTrack keeps the entry,
+              draws your trend, and flags anything that looks like an emergency.
+            </p>
+            <Link className="btn btn-primary" to="/app/record">Record your first symptom</Link>
+          </div>
+        </Card>
+      ) : (
+        <>
       {/* The four headline numbers */}
       <div className="stat-grid">
         <StatCard label="Total entries" value={summary.totalEntries} hint="All time" />
@@ -97,6 +112,13 @@ export default function Dashboard() {
         <TrendChart points={trend} threshold={summary.highSeverityThreshold} />
       </Card>
 
+        </>
+      )}
+
+      {/* With no entries yet, the empty state above is the whole page: an empty
+          "Recent entries" table and an empty "Pattern notes" list would only add
+          two more boxes saying nothing. */}
+      {summary.totalEntries > 0 && (
       <div className="grid-2">
         {/* Recent entries */}
         <Card title="Recent entries" actions={<Link to="/app/history">View all</Link>}>
@@ -144,6 +166,7 @@ export default function Dashboard() {
           )}
         </Card>
       </div>
+      )}
     </div>
   );
 }

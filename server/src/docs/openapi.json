@@ -1,0 +1,1704 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "HealthTrack API",
+    "version": "1.1.0",
+    "description": "Patient symptom tracking for the MERN rebuild of HealthTrack. Patients log symptoms and see their own trend; doctors read every patient's record and run the model; admins manage accounts and read the audit log. Every endpoint except registration, sign-in and health needs `Authorization: Bearer <token>`.\n\nSign in with a demo account to try the endpoints here: `patient@healthtrack.demo` / `Patient1234`, `doctor@healthtrack.demo` / `Doctor1234`, `admin@healthtrack.demo` / `Admin1234`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This deployment"
+    }
+  ],
+  "tags": [
+    {
+      "name": "System"
+    },
+    {
+      "name": "Authentication"
+    },
+    {
+      "name": "Patient"
+    },
+    {
+      "name": "Analytics"
+    },
+    {
+      "name": "Machine learning"
+    },
+    {
+      "name": "Doctor"
+    },
+    {
+      "name": "Admin"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "example": "Incorrect email or password."
+              },
+              "code": {
+                "type": "string",
+                "example": "unauthorized"
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "doctor",
+              "admin"
+            ]
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "patientCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "HT-P-2026-00001"
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "nullable": true,
+            "example": "1991-03-14"
+          },
+          "gender": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isDemo": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "format": "password"
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "nullable": true,
+            "example": 3600
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": [
+          "fullName",
+          "email",
+          "password",
+          "confirmPassword",
+          "dateOfBirth"
+        ],
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "description": "At least 8 characters, with a letter and a digit."
+          },
+          "confirmPassword": {
+            "type": "string"
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "example": "1995-06-01"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              "non-binary",
+              "prefer_not_to_say"
+            ]
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 30
+          }
+        }
+      },
+      "RegisterResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "patientId": {
+            "type": "string",
+            "example": "HT-P-2026-00007"
+          },
+          "patientCode": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "SymptomCreate": {
+        "type": "object",
+        "required": [
+          "description",
+          "severity"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 500,
+            "example": "Headache"
+          },
+          "severity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "example": 6
+          },
+          "duration": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true,
+            "example": "2 days"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "clientRequestId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Send the same id twice and the second request returns the first entry instead of a duplicate."
+          }
+        }
+      },
+      "SymptomEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "integer"
+          },
+          "duration": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "safetyFlags": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "matchedPhrase": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Assessment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "predictedCondition": {
+            "type": "string",
+            "example": "Fungal infection"
+          },
+          "modelScore": {
+            "type": "number",
+            "description": "Share of trees that voted for the condition. Not a calibrated probability."
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "condition": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "inputSymptoms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "safetyFlags": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "modelVersion": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "auto"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "disclaimer": {
+            "type": "string"
+          }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "doctor",
+              "admin"
+            ]
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "patientCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isDemo": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorRole": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "doctor",
+              "admin",
+              "anonymous"
+            ]
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "action": {
+            "type": "string",
+            "example": "auth.login"
+          },
+          "targetType": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetId": {
+            "type": "string",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Health check",
+        "description": "Public. Reports whether the API is up, whether MongoDB is connected, and which model version is loaded.",
+        "responses": {
+          "200": {
+            "description": "Healthy",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "ok",
+                  "database": "connected",
+                  "model": {
+                    "version": "healthtrack-js-rf-280-v1",
+                    "trees": 280
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Register a patient",
+        "description": "Creates a patient account and returns the generated patient ID. It does NOT sign the patient in.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Sign in",
+        "description": "One route for all three roles. Five failures for one email lock that email for ten minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong email or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Current user",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The signed-in account",
+            "content": {
+              "application/json": {
+                "example": {
+                  "user": {
+                    "role": "patient",
+                    "fullName": "Asha Demo"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Sign out",
+        "description": "Revokes the token on the server, so the same token stops working immediately.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed out"
+          }
+        }
+      }
+    },
+    "/api/patients/me": {
+      "get": {
+        "tags": [
+          "Patient"
+        ],
+        "summary": "Own profile",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The patient's profile"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Patient"
+        ],
+        "summary": "Update own profile",
+        "description": "Any of fullName, phone, gender, dateOfBirth.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "phone": "+91 90000 00001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated profile"
+          },
+          "400": {
+            "description": "Nothing to update, or a field is invalid"
+          }
+        }
+      }
+    },
+    "/api/patients/me/symptoms": {
+      "post": {
+        "tags": [
+          "Patient"
+        ],
+        "summary": "Log a symptom",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SymptomCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymptomEntry"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "This clientRequestId was already saved; the first entry is returned"
+          },
+          "400": {
+            "description": "Validation failed, with per-field messages"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Patient"
+        ],
+        "summary": "Own history",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first"
+          }
+        }
+      }
+    },
+    "/api/patients/me/symptoms/{id}": {
+      "get": {
+        "tags": [
+          "Patient"
+        ],
+        "summary": "One entry",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entry"
+          },
+          "404": {
+            "description": "Not found, or not this patient's"
+          }
+        }
+      }
+    },
+    "/api/patients/me/analytics/{section}": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "One analytics section",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "section",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "severity-trend",
+                "frequency",
+                "severity-distribution",
+                "patterns",
+                "insights"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The section"
+          },
+          "404": {
+            "description": "Unknown section"
+          }
+        }
+      }
+    },
+    "/api/patients/me/assessments": {
+      "post": {
+        "tags": [
+          "Machine learning"
+        ],
+        "summary": "Run the model now",
+        "description": "Send `{\"symptoms\": [\"Headache\"]}` to name symptoms, or `{}` to use the last 14 days of entries.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "symptoms": [
+                  "Headache",
+                  "Nausea"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unknown symptom name, or nothing recognised"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Machine learning"
+        ],
+        "summary": "Previous assessments",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first"
+          }
+        }
+      }
+    },
+    "/api/assessments/{id}": {
+      "get": {
+        "tags": [
+          "Machine learning"
+        ],
+        "summary": "One assessment by id",
+        "description": "The patient who owns it, or any doctor.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The assessment with its patient's name and code"
+          },
+          "403": {
+            "description": "Not yours"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/ml/info": {
+      "get": {
+        "tags": [
+          "Machine learning"
+        ],
+        "summary": "What the model is",
+        "description": "Version, algorithm, vocabulary, conditions, training sizes, bundled test accuracy, limitations and the disclaimer.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Model facts"
+          }
+        }
+      }
+    },
+    "/api/ml/symptoms": {
+      "get": {
+        "tags": [
+          "Machine learning"
+        ],
+        "summary": "The symptom vocabulary",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Symptom names the model accepts"
+          }
+        }
+      }
+    },
+    "/api/doctor/overview": {
+      "get": {
+        "tags": [
+          "Doctor"
+        ],
+        "summary": "Clinic dashboard",
+        "description": "Metrics for the 14-day window, severity distribution, symptom frequency, the daily trend, recent activity, the review queue, rule alerts and explanatory notes.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dashboard payload"
+          },
+          "403": {
+            "description": "Not a doctor"
+          }
+        }
+      }
+    },
+    "/api/doctor/patients": {
+      "get": {
+        "tags": [
+          "Doctor"
+        ],
+        "summary": "Patient directory",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "active",
+                "inactive"
+              ]
+            }
+          },
+          {
+            "name": "flag",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "high_severity",
+                "rule_alert"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recent",
+                "severity",
+                "name",
+                "entries",
+                "registered"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of patients with their counts"
+          }
+        }
+      }
+    },
+    "/api/doctor/patients/{patientCode}": {
+      "get": {
+        "tags": [
+          "Doctor"
+        ],
+        "summary": "One patient's full record",
+        "description": "Profile, summary, up to 200 history rows, trend, frequency, distribution, patterns, insights, 10 assessments, the red-flag entries and the disclaimer. Writes a doctor.view_patient audit row.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patientCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "HT-P-2026-00001"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The record"
+          },
+          "404": {
+            "description": "No patient with that ID"
+          }
+        }
+      }
+    },
+    "/api/doctor/patients/{patientCode}/symptoms": {
+      "get": {
+        "tags": [
+          "Doctor"
+        ],
+        "summary": "A patient's entries",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patientCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first"
+          }
+        }
+      }
+    },
+    "/api/doctor/patients/{patientCode}/analytics/{section}": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "A patient's analytics section",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patientCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "section",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "severity-trend",
+                "frequency",
+                "severity-distribution",
+                "patterns",
+                "insights"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The section"
+          }
+        }
+      }
+    },
+    "/api/doctor/patients/{patientCode}/assessments": {
+      "post": {
+        "tags": [
+          "Machine learning"
+        ],
+        "summary": "Run the model for a patient",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patientCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "symptoms": [
+                  "Cough"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved assessment"
+          },
+          "422": {
+            "description": "Unknown or unrecognised symptoms"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Machine learning"
+        ],
+        "summary": "A patient's previous assessments",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "patientCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first"
+          }
+        }
+      }
+    },
+    "/api/admin/overview": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Counts and recent activity",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Totals per role, the account tables and the newest 8 audit events"
+          },
+          "403": {
+            "description": "Not an admin"
+          }
+        }
+      }
+    },
+    "/api/admin/accounts": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "List accounts of one role",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "doctor",
+                "admin"
+              ],
+              "default": "patient"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of accounts"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Create a doctor or an admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role",
+                  "fullName",
+                  "email",
+                  "password"
+                ],
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "doctor",
+                      "admin"
+                    ]
+                  },
+                  "fullName": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email already used"
+          }
+        }
+      }
+    },
+    "/api/admin/accounts/{role}/{id}": {
+      "patch": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Rename or switch an account on or off",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "doctor",
+                "admin"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fullName": {
+                    "type": "string"
+                  },
+                  "isActive": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated"
+          },
+          "400": {
+            "description": "Nothing to update, or the last-admin / self rules"
+          },
+          "404": {
+            "description": "Account not found"
+          }
+        }
+      }
+    },
+    "/api/admin/accounts/{role}/{id}/role": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Move a staff account between doctor and admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "doctor",
+                "admin"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "newRole"
+                ],
+                "properties": {
+                  "newRole": {
+                    "type": "string",
+                    "enum": [
+                      "doctor",
+                      "admin"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Role changed"
+          },
+          "400": {
+            "description": "Patient accounts cannot change role, or the last-admin / self rules"
+          }
+        }
+      }
+    },
+    "/api/admin/audit": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Audit log, newest first",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "actorRole",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "doctor",
+                "admin",
+                "anonymous"
+              ]
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Prefix match, e.g. auth. or admin."
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of audit events",
+            "content": {
+              "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "action": "auth.login",
+                      "actorRole": "doctor",
+                      "actorName": "Dr. Priya Demo"
+                    }
+                  ],
+                  "total": 21,
+                  "page": 1,
+                  "pageSize": 20,
+                  "pages": 2
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/patients/{patientCode}/symptoms": {
+      "get": {
+        "tags": [
+          "Patient"
+        ],
+        "summary": "A patient's history by patient code (reviewer mode)",
+        "description": "Requires a token by default. When OPEN_SYMPTOM_API is on, this endpoint also answers with no token, so a reviewer can try it with plain curl. A signed-in patient may only read their own code; a doctor may read any.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "patientCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "HT-P-2026-00001"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first"
+          },
+          "403": {
+            "description": "Not your record, or open mode is off"
+          },
+          "404": {
+            "description": "No patient with that ID"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Patient"
+        ],
+        "summary": "Log a symptom by patient code (reviewer mode)",
+        "description": "Same validation and idempotency as the patient portal. In open mode an unknown patient code creates a bare demo patient.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "patientCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SymptomCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved"
+          },
+          "200": {
+            "description": "Duplicate clientRequestId"
+          },
+          "400": {
+            "description": "Validation failed"
+          }
+        }
+      }
+    }
+  }
+}

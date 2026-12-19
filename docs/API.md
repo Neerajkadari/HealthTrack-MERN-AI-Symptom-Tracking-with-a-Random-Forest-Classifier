@@ -2,6 +2,20 @@
 
 Base path: `/api`. Requests and responses are JSON. Protected routes need `Authorization: Bearer <token>`.
 
+## Interactive documentation
+
+The API documents itself, the way the original FastAPI version did:
+
+| Path | What it is |
+|---|---|
+| `/docs` | Swagger UI: every route grouped by tag, with its request body, responses and error codes. "Try it out" sends a real request from the page. |
+| `/redoc` | ReDoc: the same specification as one scrolling reference. |
+| `/openapi.json` | The OpenAPI 3 document both pages read. |
+
+The specification is a file, `server/src/docs/openapi.json`, kept beside the routes rather than generated from them: Express has no type hints to read. `server/test/docs.test.js` walks the router and fails if a real route is missing from the document or a documented path does not exist, so the two cannot drift apart silently.
+
+Both pages are served by this app from its own `node_modules`, not a CDN, so they work offline and cannot break when someone else's CDN does.
+
 Every error has the same shape:
 
 ```json
