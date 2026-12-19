@@ -88,7 +88,7 @@ router.get(
 
     // Every entry from the window, newest first, with the patient attached. This
     // one read feeds the review queue, the rule alerts and the daily trend.
-    const recent = await SymptomLog.find({ createdAt: { $gte: since } }).sort({ createdAt: -1 }).limit(500);
+    const recent = await SymptomLog.find({ createdAt: { $gte: since } }).sort({ createdAt: -1 });
     const patientIds = [...new Set(recent.map((entry) => entry.patient.toString()))];
     const patients = await User.find({ _id: { $in: patientIds } });
     const byId = new Map(patients.map((patient) => [patient._id.toString(), patient]));

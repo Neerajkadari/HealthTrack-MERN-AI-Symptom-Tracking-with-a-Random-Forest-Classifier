@@ -48,9 +48,9 @@ Take "a patient saves a symptom":
 | Red-flag rules outside the model | A model mistake must never hide "chest pain" | Two systems to maintain, deliberately |
 | Random Forest re-implemented in JavaScript | Keeps the stack MERN, and the algorithm is explainable line by line | No scikit-learn conveniences; training is ~1s in JS |
 | The model artifact is a JSON file in the repo | Boot is instant and the deploy has no training step | 90 KB in the repo; retraining is a manual `npm run train` |
-| Analytics computed in JS from loaded entries | The same functions serve both portals and are testable without a database | The view reads up to 1,000 entries; a huge history would need an aggregation |
+| Analytics computed in JS from the whole loaded history | The same functions serve both portals, they are testable without a database, and a number a patient sees is never quietly cut off at a cap | The view reads every entry a patient has; a very large history would need precomputed per-patient summaries |
 | Directory merges one aggregation with one user query | Readable, and one query per screen instead of one per patient | In-memory merge and sort; fine at demo scale, noted in DATA-MODEL.md |
-| An audit log written in the same request as the action | Accountability is part of the product in a healthcare-shaped app; a separate log pipeline could silently miss events | Every route that matters has to remember to call it. The rows hold no clinical text |
+| An audit log written in the same request as the action, and a request that fails if the row cannot be written | The original committed both in one transaction; failing closed gives the same guarantee without one, so nobody is told an action succeeded when the log has no record of it | Every route that matters has to remember to call it, and a broken log makes writes fail loudly. The rows hold no clinical text |
 | Token revocation on sign-out | A JWT cannot be un-signed, so the honest way to end a session early is a small revoked-token collection checked on every request | One extra indexed lookup per request, and a TTL index to keep the collection small |
 | Failed sign-in lockout per email | An attacker with many addresses is not slowed by an IP limit, and an office behind one address is punished by it | The counter is in memory, so a restart clears it; a multi-instance deployment needs a shared store |
 | A third role, admin, with a narrow scope | Someone has to create doctor accounts and switch a departed employee off; a public form that can mint clinical access would be a hole | Admins see accounts and counts only, never symptom text. Every admin action is written to the audit log they can read |
@@ -72,9 +72,9 @@ Three suites, each one command:
 
 | Suite | What it runs | Command |
 |---|---|---|
-| API | 60 tests over routes, validation, roles and the model, against a real in-memory MongoDB | `npm run test:api` |
-| Components | 14 tests over the React pages with a simulated browser (Vitest + Testing Library) | `npm run test:client` |
-| Browser | 22 tests driving Chromium through the real app: each role's sign-in, logging a symptom, the empty state, a doctor reviewing a record, admin account changes and the audit log, the two documentation pages, and the clinic at phone width | `npm run test:e2e` |
+| API | 70 tests over routes, validation, roles and the model, against a real in-memory MongoDB | `npm run test:api` |
+| Components | 17 tests over the React pages with a simulated browser (Vitest + Testing Library) | `npm run test:client` |
+| Browser | 24 tests driving Chromium through the real app: each role's sign-in, logging a symptom, the empty state, the red-flag banner, the insights page, a doctor reviewing a record, admin account changes and the audit log, the two documentation pages, and the clinic at phone width | `npm run test:e2e` |
 
 `npm run test:all` runs all three, and `run_tests.bat` does the same on Windows. The browser suite starts the app itself, so there is nothing to start first, and it never touches a real database.
 

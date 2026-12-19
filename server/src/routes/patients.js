@@ -26,12 +26,16 @@ const { badRequest, notFound } = require('../lib/errors');
 const { checkRedFlags } = require('../ml/safety');
 const { runAssessment, runAutoAssessment } = require('../services/assessmentService');
 const data = require('../services/patientData');
+const audit = require('../services/audit');
 const v = require('../lib/validate');
 
 const router = express.Router();
 
-// Every route in this file is for patients only.
-router.use(authenticate, requireRole('patient'));
+// Every route in this file is for patients only, and every one of them lives under
+// /me. Scoping the guard to that prefix matters: routes/openSymptoms.js also serves
+// /api/patients/:patientCode/symptoms, and a guard on the whole router would answer
+// that request first and make the optional open mode unreachable.
+router.use('/me', authenticate, requireRole('patient'));
 
 /** GET /api/patients/me - the signed-in patient's profile. */
 router.get(
@@ -79,6 +83,18 @@ router.patch(
     // Apply and save, then return the fresh profile.
     Object.assign(req.user, updates);
     await req.user.save();
+
+    // Who changed which fields, never their values: the audit log holds no personal
+    // detail, only the fact that a profile was edited.
+    await audit.record({
+      actor: req.user,
+      actorRole: 'patient',
+      action: 'patient.profile_update',
+      targetType: 'patient',
+      targetId: req.user.patientCode,
+      detail: `fields: ${Object.keys(updates).sort().join(', ')}`,
+    });
+
     res.json({ profile: { ...req.user.toPublic(), age: req.user.age() } });
   })
 );
@@ -136,7 +152,18 @@ router.post(
       throw error;
     }
 
-    // 3. A best-effort analysis, so the patient sees an insight immediately.
+    // 3. Record the entry in the audit log before anything else can fail. The row
+    //    carries the severity and the entry id, never the patient's own words.
+    await audit.record({
+      actor: req.user,
+      actorRole: 'patient',
+      action: 'patient.symptom_create',
+      targetType: 'symptom',
+      targetId: entry._id.toString(),
+      detail: `severity ${severity}${safetyFlags.length ? ', red flag' : ''}`,
+    });
+
+    // 4. A best-effort analysis, so the patient sees an insight immediately.
     const assessment = await runAutoAssessment(req.user, entry);
 
     return res.status(201).json({
@@ -196,6 +223,14 @@ router.post(
       throw badRequest('symptoms must be a list of symptom names.', { symptoms: 'Send a list of names.' });
     }
     const assessment = await runAssessment(req.user, { symptoms, source: 'manual' });
+    await audit.record({
+      actor: req.user,
+      actorRole: 'patient',
+      action: 'patient.assessment_manual',
+      targetType: 'patient',
+      targetId: req.user.patientCode,
+      detail: symptoms && symptoms.length ? `${symptoms.length} named symptoms` : 'last 14 days of entries',
+    });
     res.status(201).json({ assessment: data.assessmentToPublic(assessment) });
   })
 );

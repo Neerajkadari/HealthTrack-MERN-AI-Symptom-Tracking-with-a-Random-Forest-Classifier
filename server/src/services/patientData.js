@@ -17,8 +17,6 @@ const { DISCLAIMER } = require('../ml/model');
 
 // The most entries any single analytics view will read. A cap keeps one request
 // from loading an unbounded history; the dashboards only need recent data.
-const MAX_ANALYTICS_LOGS = 1000;
-
 /** Load one page of a patient's entries, newest first, plus the total count. */
 async function loadLogPage(patientId, { limit, offset }) {
   const [entries, total] = await Promise.all([
@@ -30,7 +28,10 @@ async function loadLogPage(patientId, { limit, offset }) {
 
 /** Load a patient's recent entries for analytics, newest first, capped. */
 async function loadLogsForAnalytics(patientId) {
-  return SymptomLog.find({ patient: patientId }).sort({ createdAt: -1 }).limit(MAX_ANALYTICS_LOGS);
+  // The whole history, like the original project: a cap here would quietly change
+  // every average and count once a patient passed it. The per-request cost is one
+  // indexed read, and the numbers stay explainable.
+  return SymptomLog.find({ patient: patientId }).sort({ createdAt: -1 });
 }
 
 /** Load one page of a patient's saved assessments, newest first. */
@@ -88,5 +89,4 @@ module.exports = {
   resolveSection,
   assessmentToPublic,
   pagination,
-  MAX_ANALYTICS_LOGS,
 };

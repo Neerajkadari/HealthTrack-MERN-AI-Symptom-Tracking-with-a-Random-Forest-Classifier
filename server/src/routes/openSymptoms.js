@@ -27,7 +27,6 @@ const { asyncHandler } = require('../lib/asyncHandler');
 const { badRequest, forbidden, notFound } = require('../lib/errors');
 const { checkRedFlags } = require('../ml/safety');
 const { runAutoAssessment } = require('../services/assessmentService');
-const { nextPatientCode } = require('../services/patientCode');
 const v = require('../lib/validate');
 
 const router = express.Router();
@@ -57,7 +56,9 @@ async function resolvePatient(req, create) {
         fullName: `Open-mode patient ${code}`,
         email: `${code.toLowerCase()}@open-mode.invalid`,
         passwordHash: 'x', // never usable: this account has no real password
-        patientCode: await nextPatientCode(),
+        // The code in the URL is the code the patient gets. Generating a fresh
+        // one here would make the second request to the same URL a 404.
+        patientCode: code,
         isDemo: true,
       });
     }

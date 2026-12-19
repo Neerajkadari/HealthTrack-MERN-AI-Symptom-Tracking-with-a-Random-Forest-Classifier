@@ -98,6 +98,20 @@ export function SeverityPill({ value }) {
   return <span className={`pill pill-${tone}`}>{value}/10</span>;
 }
 
+/**
+ * One bar in a list of counts, scaled against the largest value in the list.
+ * Used for symptom frequency and the severity mix, so the two portals draw the
+ * same picture.
+ */
+export function Bar({ value, max, tone = 'default' }) {
+  const percent = max > 0 ? Math.round((value / max) * 100) : 0;
+  return (
+    <div className={`mini-bar mini-bar-${tone}`}>
+      <span style={{ width: `${percent}%` }} />
+    </div>
+  );
+}
+
 /** A small status chip. */
 export function Badge({ tone = 'neutral', children }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;

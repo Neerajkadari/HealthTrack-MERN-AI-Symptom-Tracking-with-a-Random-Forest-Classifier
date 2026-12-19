@@ -76,7 +76,7 @@ On the server side, a missing database is not hidden: `/api/health` returns **50
 5. **What happens on a double submit?** Same `clientRequestId` returns the first entry with 200 instead of creating a second.
 6. **Why 404 instead of 403 for someone else's record?** 403 would confirm the record exists.
 7. **Why is the disclaimer in the API response, not just the UI?** So any client shows the same wording, and it cannot drift.
-8. **What is the model's score?** The share of 200 trees voting for that condition. Not a probability.
+8. **What is the model's score?** The share of 280 trees voting for that condition. Not a probability.
 9. **Why is the score often low?** A person types two words; a training row has about ten symptoms. Fewer inputs means fewer trees agree.
 10. **Why keep safety rules out of the model?** A model mistake must never hide "chest pain".
 11. **How do you handle a negated phrase?** A small check for "no / not / without" just before the phrase.

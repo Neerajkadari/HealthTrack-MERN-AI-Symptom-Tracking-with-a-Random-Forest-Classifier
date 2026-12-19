@@ -62,6 +62,34 @@ test('a new patient sees the empty state, not a page of zeros', async ({ page })
   await expect(page.getByText('Pattern notes')).toHaveCount(0);
 });
 
+test('the dashboard warns when an entry mentions a warning sign', async ({ page }) => {
+  await signIn(page, 'patient');
+
+  await page.goto('/app/record');
+  await page.locator('#description').fill(`chest pain e2e ${Date.now()}`);
+  await page.getByRole('button', { name: 'Save entry' }).click();
+  await expect(page.getByRole('heading', { name: 'Entry saved' })).toBeVisible();
+
+  // The rule runs on the patient's own words, so the banner is on the dashboard.
+  await page.goto('/app/dashboard');
+  const banner = page.getByRole('alert').first();
+  await expect(banner).toContainText(/warning sign/i);
+  await expect(banner).toContainText(/emergency number/i);
+});
+
+test('the insights page shows the counts, not only the model', async ({ page }) => {
+  await signIn(page, 'patient');
+  await page.goto('/app/insights');
+
+  await expect(page.getByRole('heading', { name: 'Insights' })).toBeVisible();
+  await expect(page.getByText('Symptom frequency')).toBeVisible();
+  await expect(page.getByText('Severity distribution')).toBeVisible();
+  await expect(page.getByText('Repeated symptoms')).toBeVisible();
+  await expect(page.getByText('Pattern notes')).toBeVisible();
+  // The model half is still there, below the counts.
+  await expect(page.getByText('How this works')).toBeVisible();
+});
+
 test('the record form refuses an empty entry', async ({ page }) => {
   await signIn(page, 'patient');
   await page.goto('/app/record');

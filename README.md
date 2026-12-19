@@ -36,7 +36,7 @@ Rules the app enforces:
 | Database | MongoDB + Mongoose | Documents fit a symptom entry; schemas still validate every field. |
 | API | Node + Express | REST routes, JWT auth, role middleware, one error shape. |
 | Front end | React + React Router (Vite) | Two role-based portals in one app, protected routes, no page reloads. |
-| Model | Random Forest in plain JavaScript | No Python in a MERN app. 200 trees, same public dataset, 97.6% on the held-aside test rows. |
+| Model | Random Forest in plain JavaScript | No Python in a MERN app. 280 trees, same public dataset, 97.6% on the held-aside test rows. |
 | Hosting | Render + MongoDB Atlas | One URL for the app, a free M0 cluster for the data, no card needed. |
 
 ## Run it on Windows (two double-clicks)
@@ -117,7 +117,7 @@ healthtrack-mern/
 │   │   ├── middleware/         auth, errors, rate limit
 │   │   ├── lib/                errors, validation, async wrapper
 │   │   └── ml/                 forest.js, model.js, safety.js, train.js, data/
-│   ├── test/                   60 API and model tests (node:test + real MongoDB)
+│   ├── test/                   70 API and model tests (node:test + real MongoDB)
 │   │   └── e2e-server.js       the server the browser tests drive, with an in-memory database
 ├── client/                     React app (Vite)
 │   └── src/

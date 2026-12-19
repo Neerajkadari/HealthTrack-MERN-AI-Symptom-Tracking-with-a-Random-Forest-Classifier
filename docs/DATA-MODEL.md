@@ -30,7 +30,7 @@ One row per security-relevant action. Written in the same request as the action.
 |---|---|---|
 | `actorId` | ObjectId → users, nullable | null for an anonymous event such as a failed sign-in with an unknown email |
 | `actorRole` | string, `patient`/`doctor`/`admin`/`anonymous` | indexed with `action` |
-| `action` | string, max 60 | e.g. `auth.login`, `auth.login_failed`, `admin.create_doctor`, `doctor.view_patient` |
+| `action` | string, max 60 | e.g. `auth.login`, `auth.login_failed`, `patient.symptom_create`, `patient.profile_update`, `patient.assessment_manual`, `doctor.view_patient` |
 | `targetType`, `targetId` | string, nullable | what the action touched |
 | `detail` | string, max 300 | a short note; never clinical text |
 | `createdAt` | date | indexed, newest-first reads |
@@ -103,5 +103,5 @@ Index: `{patient: 1, createdAt: -1}`.
 ## At larger scale
 
 - The doctor directory currently merges one `$group` aggregation over `symptomlogs` with one `users` query in memory. At tens of thousands of patients, replace it with `$lookup` from patients to a pre-aggregated stats collection, plus `$facet` for paging.
-- Analytics reads up to 1,000 entries per request. Beyond that, store a rolling per-patient summary updated on write.
+- Analytics reads the patient's whole history on each request, so the numbers match the record. At a scale where that is too slow, store a rolling per-patient summary updated on write.
 - `symptomlogs` would be a good candidate for a time-series collection if writes ever dominate.

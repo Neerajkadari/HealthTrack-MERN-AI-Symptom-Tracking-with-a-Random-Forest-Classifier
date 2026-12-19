@@ -2,22 +2,22 @@
 
 ## What is tested
 
-99 automated tests in three suites, plus a manual pass through every screen against a real database.
+111 automated tests in three suites, plus a manual pass through every screen against a real database.
 
 ```bash
 npm run test:all        # all three suites, in order
-npm run test:api        # 63 API and model tests
-npm run test:client     # 14 component tests
-npm run test:e2e        # 22 browser tests
+npm run test:api        # 70 API and model tests
+npm run test:client     # 17 component tests
+npm run test:e2e        # 24 browser tests
 ```
 
 On Windows, `run_tests.bat` runs the same three suites and reports which one failed.
 
 | Suite | Runner | Tests | What it proves |
 |---|---|---|---|
-| API | `node:test` + supertest, against a real in-memory MongoDB | 63 | Every route, its validation, its role rules and the model |
-| Components | Vitest + Testing Library in jsdom | 14 | The React pages render and behave, without a browser |
-| Browser | Playwright driving Chromium | 22 | The real app works end to end, in the same production build the deployment serves |
+| API | `node:test` + supertest, against a real in-memory MongoDB | 70 | Every route, its validation, its role rules and the model |
+| Components | Vitest + Testing Library in jsdom | 17 | The React pages render and behave, without a browser |
+| Browser | Playwright driving Chromium | 24 | The real app works end to end, in the same production build the deployment serves |
 
 ## API tests
 
@@ -37,8 +37,10 @@ They run against **mongodb-memory-server**, a real MongoDB that exists only for 
 | `test/doctor.test.js` | 7 | role boundaries both ways, overview counts, directory contents, search and flag filter, patient detail by code, unknown code 404, doctor running the model |
 | `test/admin.test.js` | 7 | overview lists patients and doctors with counts, admin routes closed to patients and doctors, creating a doctor who can then sign in, duplicate email and weak password refused, switching a patient off blocks sign-in and an existing token, switching back on restores it, an admin cannot switch their own account off, a non-boolean status is refused |
 | `test/docs.test.js` | 3 | `/openapi.json` is served, every documented path exists in the router, every router path is documented, and the spec carries request bodies for the routes that need them |
+| `test/auditTrail.test.js` | 5 | a profile update, a symptom entry and a manual model run each write their audit row; a repeated submission writes one, not two; a symptom is not reported as saved when its audit row cannot be written; a failed sign-in still reports the real reason when the log is down |
+| `test/openSymptoms.test.js` | 2 | the optional reviewer-mode API creates a patient once, under the code in the URL, so the same URL keeps working |
 
-Result: **63 passed, 0 failed** (about 33 s, most of it the in-memory MongoDB starting up).
+Result: **70 passed, 0 failed** (about 33 s, most of it the in-memory MongoDB starting up).
 
 Model check on the bundled `Testing.csv`: **41/42 correct (97.6%)**, the same figure the earlier Python model reported. The single miss is a fungal infection predicted as impetigo.
 
@@ -58,8 +60,10 @@ Vitest with jsdom: the React pages are rendered into a simulated DOM, the API mo
 | `src/pages/patient/Dashboard.test.jsx` | 1 | a patient with no entries sees the empty state, not a page of zeros |
 | `src/pages/doctor/Model.test.jsx` | 1 | the model page shows the version, the accuracy and its limits |
 | `src/pages/admin/Accounts.test.jsx` | 3 | the account tabs, the create form, and the switched-off state |
+| `src/pages/patient/DashboardBanner.test.jsx` | 2 | the red-flag banner appears when an entry matched an emergency phrase, and the last-entry date is shown |
+| `src/pages/patient/Insights.test.jsx` | 1 | the frequency chart, the severity distribution and the repeated-symptoms table all render from the API |
 
-Result: **14 passed, 0 failed** (about 6 s).
+Result: **17 passed, 0 failed** (about 6 s).
 
 ## Browser tests
 
@@ -72,13 +76,13 @@ Playwright drives a real Chromium against the real app. `playwright.config.js` s
 | File | Tests | Covers |
 |---|---|---|
 | `e2e/specs/auth.spec.js` | 6 | each of the three roles signs in and lands in its own portal, a wrong password is refused, a patient is sent to "Access denied" for the clinic and the admin area, signing out ends the session |
-| `e2e/specs/patient.spec.js` | 3 | logging a symptom and seeing it on the dashboard, a newly registered patient seeing the empty state, the record form refusing an empty entry |
+| `e2e/specs/patient.spec.js` | 5 | logging a symptom and seeing it on the dashboard, a newly registered patient seeing the empty state, the red-flag banner after an entry that mentions a warning sign, the insights page showing the counts as well as the model, the record form refusing an empty entry |
 | `e2e/specs/doctor.spec.js` | 4 | the patient directory and one patient record, running the model on a record, the search filter, the model page and its stated limits |
 | `e2e/specs/admin.spec.js` | 3 | creating a doctor who can then sign in, switching that account off (sign-in refused with the reason) and on again, the audit log filtering to the admin actions, an admin unable to switch their own account off |
 | `e2e/specs/docs.spec.js` | 3 | `/docs` renders the operations, `/redoc` renders the reference, `/openapi.json` is valid and lists the real routes |
 | `e2e/specs/mobile.spec.js` | 3 | the clinic overview, the patient list and the admin accounts page at 390 × 844 with no sideways scroll |
 
-Result: **22 passed, 0 failed** (about 25 s, plus the client build).
+Result: **24 passed, 0 failed** (about 25 s, plus the client build).
 
 ## Manual pass
 

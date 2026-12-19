@@ -138,6 +138,8 @@ router.post(
         targetType: user ? user.role : null,
         targetId: user ? user._id.toString() : null,
         detail: 'Invalid credentials',
+        // The caller already gets the real reason; a failed log must not hide it.
+        soft: true,
       });
       throw unauthorized('Incorrect email or password.');
     }
@@ -152,6 +154,7 @@ router.post(
         targetType: user.role,
         targetId: user._id.toString(),
         detail: 'Account deactivated',
+        soft: true,
       });
       throw forbidden('This account has been deactivated. Contact an administrator.');
     }

@@ -4,34 +4,51 @@
  * Purpose: show the model's output and, just as importantly, what the model is
  * and is not.
  *
- * Three parts:
- *   1. the result of the latest analysis, with its score and alternatives
- *   2. a "Run analysis" button, which re-runs the model over recent entries
- *   3. a plain statement of the model's limits, taken from the API rather than
- *      written in the page, so the wording cannot drift from the server's
+ * Two halves, in the order the original HealthTrack used:
+ *   1. the plain counts from the patient's own entries: how often each symptom
+ *      appears, how the severity scores are spread, which symptoms repeat and
+ *      what the pattern notes say. No model involved, every number checkable.
+ *   2. the model: the latest analysis with its score and alternatives, a button
+ *      that re-runs it, and the limits the API reports rather than the page.
  */
 
 import { useEffect, useState } from 'react';
 import { endpoints } from '../../api.js';
-import { Alert, Button, Card, ConfidenceNote, EmptyState, ScoreBar, Spinner } from '../../components/ui.jsx';
-import { formatDateTime, formatPercent } from '../../format.js';
+import { Alert, Bar, Button, Card, ConfidenceNote, EmptyState, ScoreBar, SeverityPill, Spinner } from '../../components/ui.jsx';
+import { formatDateTime, formatPercent, formatRelative } from '../../format.js';
 
 export default function Insights() {
   const [info, setInfo] = useState(null);
   const [assessments, setAssessments] = useState([]);
+  const [frequency, setFrequency] = useState([]);
+  const [distribution, setDistribution] = useState(null);
+  const [patterns, setPatterns] = useState([]);
+  const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const [runError, setRunError] = useState('');
 
-  // Load the model facts and the saved results together.
+  // Load the counts, the model facts and the saved results together, so the page
+  // waits once rather than six times.
   useEffect(() => {
     let cancelled = false;
-    Promise.all([endpoints.modelInfo(), endpoints.assessments()])
-      .then(([infoResponse, listResponse]) => {
+    Promise.all([
+      endpoints.modelInfo(),
+      endpoints.assessments(),
+      endpoints.analytics('frequency'),
+      endpoints.analytics('severity-distribution'),
+      endpoints.analytics('patterns'),
+      endpoints.analytics('insights'),
+    ])
+      .then(([infoResponse, listResponse, frequencyResponse, distributionResponse, patternsResponse, insightsResponse]) => {
         if (cancelled) return;
         setInfo(infoResponse.model);
         setAssessments(listResponse.assessments);
+        setFrequency(frequencyResponse.symptoms || []);
+        setDistribution(distributionResponse);
+        setPatterns(patternsResponse.patterns || []);
+        setNotes(insightsResponse.insights || []);
       })
       .catch((apiError) => {
         if (!cancelled) setError(apiError.message);
@@ -63,16 +80,103 @@ export default function Insights() {
   if (error) return <Alert tone="danger">{error}</Alert>;
 
   const latest = assessments[0] || null;
+  const frequencyMax = Math.max(1, ...frequency.map((row) => row.count));
+  const bandMax = Math.max(1, ...((distribution && distribution.bands) || []).map((band) => band.count));
 
   return (
     <div className="stack">
       <header className="page-head">
         <div>
           <h1>Insights</h1>
-          <p className="page-sub">A symptom-pattern model looks at your recent entries. It is decision support, not a diagnosis.</p>
+          <p className="page-sub">Patterns in your own entries, plus an optional symptom-pattern analysis. Decision support, not a diagnosis.</p>
         </div>
         <Button onClick={runAnalysis} loading={running}>Run analysis</Button>
       </header>
+
+      {/* ---- The plain counts: no model, every number checkable by hand ---- */}
+      <div className="grid-2">
+        <Card title="Symptom frequency" subtitle="How often each symptom appears in your own entries.">
+          {frequency.length === 0 ? (
+            <EmptyState title="Nothing logged yet">Log a symptom and it appears here.</EmptyState>
+          ) : (
+            <ul className="bar-list">
+              {frequency.map((row) => (
+                <li key={row.symptom}>
+                  <span className="bar-list-label">{row.symptom}</span>
+                  <Bar value={row.count} max={frequencyMax} />
+                  <span className="bar-list-value">{row.count}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Severity distribution" subtitle="How often each score was used.">
+          {!distribution || distribution.total === 0 ? (
+            <EmptyState title="No scores yet">Severity is the 1 to 10 number you set on each entry.</EmptyState>
+          ) : (
+            <ul className="bar-list">
+              {distribution.bands.map((band) => (
+                <li key={band.band}>
+                  <span className="bar-list-label">{band.band}</span>
+                  <Bar value={band.count} max={bandMax} tone="severity" />
+                  <span className="bar-list-value">{band.count}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {distribution && distribution.total > 0 && (
+            <p className="muted">
+              {distribution.total} entr{distribution.total === 1 ? 'y' : 'ies'} in total.
+            </p>
+          )}
+        </Card>
+      </div>
+
+      <div className="grid-2">
+        <Card title="Repeated symptoms" subtitle="Symptoms you have logged more than once.">
+          {patterns.length === 0 ? (
+            <EmptyState title="No repeats yet">A symptom appears here once you have logged it twice.</EmptyState>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Symptom</th>
+                  <th>Times</th>
+                  <th>Average</th>
+                  <th>First to latest</th>
+                  <th>Last seen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {patterns.map((row) => (
+                  <tr key={row.symptom}>
+                    <td>{row.symptom}</td>
+                    <td>{row.count}</td>
+                    <td><SeverityPill value={Math.round(row.averageSeverity)} /></td>
+                    <td className="muted">
+                      {row.firstSeverity}/10 to {row.latestSeverity}/10 · {row.severityChange}
+                    </td>
+                    <td title={formatDateTime(row.lastSeen)}>{formatRelative(row.lastSeen)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+
+        <Card title="Pattern notes" subtitle="Plain sentences built from the numbers above. Not a diagnosis.">
+          {notes.length === 0 ? (
+            <p className="muted">Log a few entries and patterns will appear here.</p>
+          ) : (
+            <ul className="notes">
+              {notes.map((note, index) => (
+                <li key={index} className={`note note-${note.type}`}>{note.text}</li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
 
       {runError && <Alert tone="warning" title="The model could not run">{runError}</Alert>}
 

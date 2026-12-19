@@ -1,8 +1,9 @@
 /**
  * pages/patient/Dashboard.jsx
  * -----------------------------------------------------------------------------
- * Purpose: the patient's home page. Four headline numbers, the severity trend,
- * the most recent entries and the plain-language pattern notes.
+ * Purpose: the patient's home page. The headline numbers, a red-flag banner when
+ * an entry matched an emergency phrase, the severity trend, the most recent
+ * entries and the plain-language pattern notes.
  *
  * Data: four API calls, run together with Promise.all so the page waits once
  * instead of four times.
@@ -86,7 +87,7 @@ export default function Dashboard() {
         </Card>
       ) : (
         <>
-      {/* The four headline numbers */}
+      {/* The headline numbers */}
       <div className="stat-grid">
         <StatCard label="Total entries" value={summary.totalEntries} hint="All time" />
         <StatCard
@@ -101,7 +102,23 @@ export default function Dashboard() {
           hint={summary.averageSeverityLast7Days ? `average ${summary.averageSeverityLast7Days}/10` : 'no entries this week'}
         />
         <StatCard label="Needs review" value={summary.highSeverityEntries} hint={`severity ${summary.highSeverityThreshold} or above`} />
+        <StatCard
+          label="Last entry"
+          value={summary.latestEntryAt ? formatDateTime(summary.latestEntryAt) : '—'}
+          hint={summary.latestEntryAt ? formatRelative(summary.latestEntryAt) : 'nothing logged yet'}
+        />
       </div>
+
+      {/* The red-flag banner the original had. The rules run on the patient's own
+          words, separately from the model, so an emergency phrase is never hidden
+          behind a score. */}
+      {summary.redFlagEntries > 0 && (
+        <Alert tone="danger" title="One of your entries mentions a warning sign">
+          {summary.redFlagEntries === 1 ? 'One entry mentions' : `${summary.redFlagEntries} entries mention`} a warning
+          sign, such as chest pain or trouble breathing. If you are unwell right now, contact your local emergency
+          number or a clinician. Your doctor sees the same flag.
+        </Alert>
+      )}
 
       {/* The trend chart */}
       <Card

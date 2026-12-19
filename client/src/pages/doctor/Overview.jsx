@@ -17,19 +17,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { endpoints } from '../../api.js';
-import { Alert, Badge, Card, EmptyState, SeverityPill, Spinner, StatCard } from '../../components/ui.jsx';
+import { Alert, Badge, Bar, Card, EmptyState, SeverityPill, Spinner, StatCard } from '../../components/ui.jsx';
 import { formatRelative } from '../../format.js';
 
 /** A tiny inline bar, used for the frequency and severity-mix lists. */
-function Bar({ value, max, tone = 'default' }) {
-  const percent = max > 0 ? Math.round((value / max) * 100) : 0;
-  return (
-    <div className={`mini-bar mini-bar-${tone}`}>
-      <span style={{ width: `${percent}%` }} />
-    </div>
-  );
-}
-
 export default function DoctorOverview() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
