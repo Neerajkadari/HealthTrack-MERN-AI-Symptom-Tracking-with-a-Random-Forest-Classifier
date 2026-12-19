@@ -47,14 +47,46 @@ const validPatient = {
   gender: 'female',
 };
 
-/** Register a patient and return { token, user, agent }. */
+/**
+ * Register a patient and return { token, user, patientId, registration, agent }.
+ *
+ * Registration does not sign the patient in (the API returns the generated
+ * patient ID instead), so this helper registers and then signs in.
+ */
 async function registerPatient(app, overrides = {}) {
   const body = { ...validPatient, ...overrides };
   const response = await request(app).post('/api/auth/register').send(body);
   if (response.status !== 201) {
     throw new Error(`registerPatient failed: ${response.status} ${JSON.stringify(response.body)}`);
   }
-  return { token: response.body.token, user: response.body.user, agent: request(app) };
+  const login = await request(app).post('/api/auth/login').send({ email: body.email, password: body.password });
+  if (login.status !== 200) {
+    throw new Error(`patient sign-in failed: ${login.status} ${JSON.stringify(login.body)}`);
+  }
+  return {
+    token: login.body.token,
+    user: login.body.user,
+    patientId: response.body.patientId,
+    registration: response.body,
+    agent: request(app),
+  };
+}
+
+/** Create an admin directly in the database and sign in as them. */
+async function createAdmin(app, overrides = {}) {
+  const bcrypt = require('bcryptjs');
+  const User = require('../src/models/User');
+  const email = overrides.email || 'admin@example.com';
+  const password = overrides.password || 'Admin1234';
+  await User.create({
+    role: 'admin',
+    fullName: overrides.fullName || 'Test Admin',
+    email,
+    passwordHash: await bcrypt.hash(password, 10),
+  });
+  const response = await request(app).post('/api/auth/login').send({ email, password });
+  if (response.status !== 200) throw new Error(`admin login failed: ${JSON.stringify(response.body)}`);
+  return { token: response.body.token, user: response.body.user };
 }
 
 /** Create a doctor directly in the database and sign in as them. */
@@ -78,4 +110,4 @@ function auth(token) {
   return { Authorization: `Bearer ${token}` };
 }
 
-module.exports = { startTestApp, stopTestApp, clearDatabase, registerPatient, createDoctor, auth, validPatient };
+module.exports = { startTestApp, stopTestApp, clearDatabase, registerPatient, createDoctor, createAdmin, auth, validPatient };

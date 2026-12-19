@@ -57,12 +57,13 @@ export function AuthProvider({ children }) {
     return data.user;
   }
 
-  /** Create a patient account; the server signs them in immediately. */
+  /**
+   * Create a patient account. The server returns the generated patient ID and
+   * does NOT sign the patient in, so this only returns the response: the caller
+   * shows the ID and sends them to the sign-in page.
+   */
   async function register(form) {
-    const data = await endpoints.register(form);
-    setToken(data.token);
-    setUser(data.user);
-    return data.user;
+    return endpoints.register(form);
   }
 
   /** Drop the token locally and tell the server (which does not keep sessions). */

@@ -616,3 +616,43 @@ a:hover {
   /* Tables scroll sideways on a phone instead of squeezing every column. */
   .card { overflow-x: auto; }
 }
+
+/* ---------------------------------------------------------------------------
+ * Additions for the parity work: small bars, chips, tabs and the daily trend.
+ * Kept at the end so the original rules above stay easy to read.
+ * ------------------------------------------------------------------------- */
+
+/* A one-value bar, used in the frequency and severity-mix lists. */
+.mini-bar { flex: 1; height: 10px; background: #eef2f6; border-radius: 999px; overflow: hidden; }
+.mini-bar span { display: block; height: 100%; background: var(--teal, #0f766e); border-radius: 999px; }
+.mini-bar-severity span { background: #b45309; }
+
+/* Label + bar + number, one per row. */
+.bar-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.bar-list li { display: flex; align-items: center; gap: 12px; }
+.bar-list-label { min-width: 150px; font-size: 13.5px; color: #34485c; }
+.bar-list-value { min-width: 32px; text-align: right; font-size: 13px; color: var(--muted); }
+
+/* The 14-day entries-per-day chart on the clinic overview. */
+.trend-bars { display: flex; align-items: flex-end; gap: 6px; height: 160px; padding-top: 8px; }
+.trend-bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; }
+.trend-bar-track { flex: 1; width: 100%; display: flex; align-items: flex-end; background: #f4f7fa; border-radius: 4px; }
+.trend-bar-fill { width: 100%; background: #0f766e; border-radius: 4px 4px 0 0; min-height: 2px; }
+.trend-bar-label { font-size: 10.5px; color: var(--muted); }
+.trend-bar-value { font-size: 10.5px; color: #34485c; }
+
+/* Pills for the symptom and condition lists. */
+.chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: #eef2f6; color: #34485c; border-radius: 999px; padding: 2px 9px; font-size: 12px; }
+.chip-muted { background: #f6f8fa; color: var(--muted); }
+
+/* A plain bullet list for the model's limitations and the red-flag entries. */
+.plain-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: #34485c; }
+
+/* Tabs on the admin accounts page. */
+.tab { background: none; border: 1px solid transparent; border-radius: 8px; padding: 5px 12px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.tab:hover { background: #f2f5f8; }
+.tab-active { background: #0f2b3d; color: #fff; }
+
+/* The patient ID on the registration success screen. */
+.patient-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 20px; letter-spacing: 0.04em; margin: 4px 0 0; }

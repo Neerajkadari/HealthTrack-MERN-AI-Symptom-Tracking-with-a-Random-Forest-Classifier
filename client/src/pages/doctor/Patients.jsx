@@ -17,7 +17,8 @@ export default function DoctorPatients() {
   // The URL is the single source of truth for the filters.
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') || '';
-  const flag = searchParams.get('flag') === 'flagged' ? 'flagged' : 'all';
+  const flag = ['high_severity', 'rule_alert'].includes(searchParams.get('flag')) ? searchParams.get('flag') : 'all';
+  const status = ['active', 'inactive'].includes(searchParams.get('status')) ? searchParams.get('status') : 'all';
   const sort = searchParams.get('sort') || 'recent';
   const page = Number(searchParams.get('page')) || 1;
 
@@ -50,7 +51,7 @@ export default function DoctorPatients() {
     let cancelled = false;
     setLoading(true);
 
-    const params = new URLSearchParams({ flag, sort, page: String(page), pageSize: '10' });
+    const params = new URLSearchParams({ flag, status, sort, page: String(page), pageSize: '10' });
     if (query) params.set('q', query);
 
     endpoints
@@ -71,7 +72,7 @@ export default function DoctorPatients() {
     return () => {
       cancelled = true;
     };
-  }, [query, flag, sort, page]);
+  }, [query, flag, status, sort, page]);
 
   return (
     <div className="stack">
@@ -91,14 +92,22 @@ export default function DoctorPatients() {
             onChange={(event) => setSearchText(event.target.value)}
             aria-label="Search patients"
           />
-          <Select value={flag} onChange={(event) => setFilter('flag', event.target.value === 'all' ? '' : event.target.value)}>
-            <option value="all">All patients</option>
-            <option value="flagged">Needs review</option>
+          <Select value={flag} onChange={(event) => setFilter('flag', event.target.value === 'all' ? '' : event.target.value)} aria-label="Filter by review flag">
+            <option value="all">Any flag</option>
+            <option value="high_severity">High severity</option>
+            <option value="rule_alert">Red-flag phrase</option>
           </Select>
-          <Select value={sort} onChange={(event) => setFilter('sort', event.target.value)}>
+          <Select value={status} onChange={(event) => setFilter('status', event.target.value === 'all' ? '' : event.target.value)} aria-label="Filter by account status">
+            <option value="all">Any status</option>
+            <option value="active">Active</option>
+            <option value="inactive">Switched off</option>
+          </Select>
+          <Select value={sort} onChange={(event) => setFilter('sort', event.target.value)} aria-label="Sort patients">
             <option value="recent">Most recent entry</option>
             <option value="severity">Highest average severity</option>
             <option value="name">Name</option>
+            <option value="entries">Most entries</option>
+            <option value="registered">Newest registration</option>
           </Select>
         </div>
       </Card>

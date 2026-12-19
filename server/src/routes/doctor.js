@@ -30,7 +30,9 @@ const { authenticate, requireRole } = require('../middleware/auth');
 const { asyncHandler } = require('../lib/asyncHandler');
 const { badRequest, notFound } = require('../lib/errors');
 const { runAssessment } = require('../services/assessmentService');
+const { DISCLAIMER } = require('../ml/model');
 const analytics = require('../services/analytics');
+const audit = require('../services/audit');
 const data = require('../services/patientData');
 const v = require('../lib/validate');
 
@@ -68,59 +70,89 @@ async function loadPatient(req, res, next) {
 router.get(
   '/overview',
   asyncHandler(async (req, res) => {
-    // Run the independent counts together rather than one after another.
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const [totalPatients, activePatients, totalEntries, entriesLast7Days, totalAssessments] = await Promise.all([
+    // The window every "recent" number on this page refers to.
+    const WINDOW_DAYS = 14;
+    const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+    // The independent counts run together rather than one after another.
+    const [totalPatients, activePatients, new7, new30, totalEntries, totalAssessments] = await Promise.all([
       User.countDocuments({ role: 'patient' }),
       User.countDocuments({ role: 'patient', isActive: true }),
+      User.countDocuments({ role: 'patient', createdAt: { $gte: weekAgo } }),
+      User.countDocuments({ role: 'patient', createdAt: { $gte: monthAgo } }),
       SymptomLog.countDocuments({}),
-      SymptomLog.countDocuments({ createdAt: { $gte: sevenDaysAgo } }),
       Assessment.countDocuments({}),
     ]);
 
-    // Per-patient counts in one aggregation instead of one query per patient.
-    const perPatient = await SymptomLog.aggregate([
-      {
-        $group: {
-          _id: '$patient',
-          totalEntries: { $sum: 1 },
-          highSeverityEntries: {
-            $sum: { $cond: [{ $gte: ['$severity', config.highSeverityThreshold] }, 1, 0] },
-          },
-          redFlagEntries: {
-            $sum: { $cond: [{ $gt: [{ $size: { $ifNull: ['$safetyFlags', []] } }, 0] }, 1, 0] },
-          },
-        },
-      },
-    ]);
-
-    // A patient is "flagged" when at least one entry was high severity or carried
-    // a red-flag rule hit. That is the doctor's review queue.
-    const flaggedPatients = perPatient.filter(
-      (row) => row.highSeverityEntries > 0 || row.redFlagEntries > 0
-    ).length;
-
-    // The newest entries, with the patient's name attached for the feed.
-    const recent = await SymptomLog.find({}).sort({ createdAt: -1 }).limit(6);
+    // Every entry from the window, newest first, with the patient attached. This
+    // one read feeds the review queue, the rule alerts and the daily trend.
+    const recent = await SymptomLog.find({ createdAt: { $gte: since } }).sort({ createdAt: -1 }).limit(500);
     const patientIds = [...new Set(recent.map((entry) => entry.patient.toString()))];
     const patients = await User.find({ _id: { $in: patientIds } });
     const byId = new Map(patients.map((patient) => [patient._id.toString(), patient]));
 
+    // Attach the patient's name and code to an entry for the lists.
+    const withPatient = (entry) => ({
+      ...entry.toPublic(),
+      patientCode: byId.get(entry.patient.toString())?.patientCode || null,
+      patientName: byId.get(entry.patient.toString())?.fullName || 'Unknown patient',
+    });
+
+    // The review queue is severity at or above the threshold; rule alerts are
+    // entries where a red-flag rule matched the patient's own words.
+    const high = recent.filter((entry) => entry.severity >= config.highSeverityThreshold);
+    const flagged = recent.filter((entry) => (entry.safetyFlags || []).length > 0);
+
+    // A day-by-day trend for the window, including days with no entries, so the
+    // chart has a fixed shape instead of gaps.
+    const daily = new Map();
+    for (let i = WINDOW_DAYS - 1; i >= 0; i -= 1) {
+      const day = new Date(Date.now() - i * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      daily.set(day, []);
+    }
+    for (const entry of recent) {
+      const day = entry.createdAt.toISOString().slice(0, 10);
+      if (daily.has(day)) daily.get(day).push(entry.severity);
+    }
+    const dailyTrend = [...daily.entries()].map(([date, severities]) => ({
+      date,
+      entries: severities.length,
+      averageSeverity: severities.length
+        ? Math.round((severities.reduce((sum, value) => sum + value, 0) / severities.length) * 10) / 10
+        : null,
+    }));
+
+    // Clinic-wide analytics over every entry, not just the window.
+    const allEntries = await SymptomLog.find({}).select('description severity createdAt safetyFlags');
+
     res.json({
-      totals: {
-        patients: totalPatients,
+      metrics: {
+        totalPatients,
         activePatients,
-        entries: totalEntries,
-        entriesLast7Days,
-        assessments: totalAssessments,
-        flaggedPatients,
+        totalEntries,
+        totalAssessments,
+        newPatients7Days: new7,
+        newPatients30Days: new30,
+        patientsWithHighSeverity: new Set(high.map((entry) => entry.patient.toString())).size,
+        highSeverityEntries: high.length,
+        ruleAlertEntries: flagged.length,
+        entriesInWindow: recent.length,
+        windowDays: WINDOW_DAYS,
         highSeverityThreshold: config.highSeverityThreshold,
       },
-      recentEntries: recent.map((entry) => ({
-        ...entry.toPublic(),
-        patientCode: byId.get(entry.patient.toString())?.patientCode || null,
-        patientName: byId.get(entry.patient.toString())?.fullName || 'Unknown patient',
-      })),
+      severityDistribution: analytics.severityDistribution(allEntries),
+      symptomFrequency: analytics.frequency(allEntries, 10),
+      dailyTrend,
+      trendTimezone: 'UTC',
+      recentActivity: recent.slice(0, 10).map(withPatient),
+      reviewQueue: high.slice(0, 10).map(withPatient),
+      ruleAlerts: flagged.slice(0, 10).map(withPatient),
+      notes: {
+        reviewQueue: `Entries with severity ${config.highSeverityThreshold} or above in the last ${WINDOW_DAYS} days. A high score is a prompt for review, not an emergency.`,
+        ruleAlerts: "Entries where an explicit red-flag rule matched the patient's own words (for example 'chest pain'). The rules are separate from the model.",
+      },
     });
   })
 );
@@ -137,8 +169,15 @@ router.get(
   '/patients',
   asyncHandler(async (req, res) => {
     const search = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-    const flag = req.query.flag === 'flagged' ? 'flagged' : 'all';
-    const sort = ['recent', 'severity', 'name'].includes(req.query.sort) ? req.query.sort : 'recent';
+    // flag: all | high_severity | rule_alert  (the old "flagged" value still works)
+    const flag = ['high_severity', 'rule_alert'].includes(req.query.flag)
+      ? req.query.flag
+      : req.query.flag === 'flagged'
+        ? 'high_severity'
+        : 'all';
+    // status: all | active | inactive
+    const status = ['active', 'inactive'].includes(req.query.status) ? req.query.status : 'all';
+    const sort = ['recent', 'severity', 'name', 'entries', 'registered'].includes(req.query.sort) ? req.query.sort : 'recent';
     const page = Math.max(Number(req.query.page) || 1, 1);
     const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 10, 1), 50);
 
@@ -168,6 +207,7 @@ router.get(
 
     // 2. The patient accounts themselves, filtered by the search box.
     const filter = { role: 'patient' };
+    if (status !== 'all') filter.isActive = status === 'active';
     if (search) {
       const pattern = new RegExp(escapeRegex(search), 'i');
       filter.$or = [{ fullName: pattern }, { email: pattern }, { patientCode: pattern }];
@@ -186,6 +226,7 @@ router.get(
         age: patient.age(),
         gender: patient.gender || null,
         isActive: patient.isActive,
+        createdAt: patient.createdAt.toISOString(),
         totalEntries: stat?.totalEntries || 0,
         averageSeverity: stat?.averageSeverity ? Math.round(stat.averageSeverity * 10) / 10 : null,
         highSeverityEntries: stat?.highSeverityEntries || 0,
@@ -196,14 +237,20 @@ router.get(
       };
     });
 
-    if (flag === 'flagged') {
-      rows = rows.filter((row) => row.highSeverityEntries > 0 || row.redFlagEntries > 0);
+    if (flag === 'high_severity') {
+      rows = rows.filter((row) => row.highSeverityEntries > 0);
+    } else if (flag === 'rule_alert') {
+      rows = rows.filter((row) => row.redFlagEntries > 0);
     }
 
     if (sort === 'severity') {
       rows.sort((a, b) => (b.averageSeverity || 0) - (a.averageSeverity || 0));
     } else if (sort === 'name') {
       rows.sort((a, b) => a.fullName.localeCompare(b.fullName));
+    } else if (sort === 'entries') {
+      rows.sort((a, b) => b.totalEntries - a.totalEntries);
+    } else if (sort === 'registered') {
+      rows.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
     } else {
       rows.sort((a, b) => new Date(b.lastEntryAt || 0) - new Date(a.lastEntryAt || 0));
     }
@@ -225,16 +272,47 @@ router.get(
   '/patients/:patientCode',
   loadPatient,
   asyncHandler(async (req, res) => {
+    // One payload with everything the detail page shows, so the page makes one
+    // request instead of six.
     const logs = await data.loadLogsForAnalytics(req.patient._id);
-    const assessments = await data.loadAssessments(req.patient._id, 3);
+    const assessments = await data.loadAssessments(req.patient._id, 10);
+
+    // Reading a patient's clinical record is itself an auditable act.
+    await audit.record({
+      actor: req.user,
+      actorRole: 'doctor',
+      action: 'doctor.view_patient',
+      targetType: 'patient',
+      targetId: req.patient.patientCode || req.patient._id.toString(),
+    });
+
+    // The entries a red-flag rule fired on, with the flags and the words that
+    // triggered them, so the clinician sees why.
+    const safetyFlagEntries = logs
+      .filter((entry) => (entry.safetyFlags || []).length > 0)
+      .slice(0, 20)
+      .map((entry) => ({
+        entryId: entry._id.toString(),
+        description: entry.description,
+        createdAt: entry.createdAt.toISOString(),
+        flags: entry.safetyFlags,
+      }));
+
     res.json({
       patient: {
         ...req.patient.toPublic(),
         age: req.patient.age(),
       },
       summary: analytics.summary(logs),
+      history: logs.slice(0, 200).map((entry) => entry.toPublic()),
+      severityTrend: analytics.severityTrend(logs),
+      frequency: analytics.frequency(logs),
+      severityDistribution: analytics.severityDistribution(logs),
+      patterns: analytics.patterns(logs),
       insights: analytics.insights(logs),
       recentAssessments: assessments.map((item) => data.assessmentToPublic(item)),
+      safetyFlagEntries,
+      disclaimer: DISCLAIMER,
     });
   })
 );

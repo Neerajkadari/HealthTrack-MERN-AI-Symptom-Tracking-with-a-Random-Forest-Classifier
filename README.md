@@ -14,13 +14,16 @@ This is a **MERN rebuild** of an earlier HealthTrack that used FastAPI, SQLAlche
 |---|---|
 | Patient | Register, log a symptom (description, severity 1-10, duration, notes), see their history, a severity trend, plain-language pattern notes, and the model's result. Edit their profile. |
 | Doctor | See every patient, a review queue of entries with high severity or a safety-rule hit, one patient's full record, and run the model for that patient. |
-| Admin | See every patient and doctor with their counts, create a doctor account, and switch any account on or off. No clinical data. |
+| Admin | See every patient, doctor and admin with their counts, create doctor or admin accounts, rename them, switch any account on or off, move staff between doctor and admin, and read the audit log. No clinical data. |
 
 Rules the app enforces:
 
 - A patient can only ever read their own record. There is no patient id in a patient's URL to tamper with.
 - A doctor can read any patient's record and run the model, but can never write a patient's entry.
 - An admin manages accounts only. Switching an account off keeps its records and blocks sign-in on the very next request.
+- Every security-relevant action is written to an audit log: sign-ins, failed sign-ins, sign-outs, registrations, account creation, activation, renaming, role changes, and a doctor opening a patient record.
+- Signing out revokes the token on the server, so a copied token stops working immediately.
+- Repeated failed sign-ins lock that email for ten minutes (5 attempts), and a successful sign-in clears the count.
 - A repeated form submission (double click, retried request) saves one entry, not two.
 - Emergency phrases ("chest pain", "slurred speech") raise a red flag from the patient's own words. This is separate from the model, so a model mistake cannot hide an emergency.
 - Model output is always shown with the score, the inputs it used, and a disclaimer.
@@ -77,9 +80,14 @@ Open http://localhost:5173 and sign in with one of the demo accounts.
 |---|---|---|
 | Admin | `admin@healthtrack.demo` | `Admin1234` |
 | Doctor | `doctor@healthtrack.demo` | `Doctor1234` |
-| Patient | `patient@healthtrack.demo` | `Patient1234` |
-| Patient | `aarav@healthtrack.demo` | `Patient1234` |
-| Patient | `meera@healthtrack.demo` | `Patient1234` |
+| Patient | `patient@healthtrack.demo` (Asha Demo) | `Patient1234` |
+| Patient | `ben.sample@healthtrack.demo` | `Patient1234` |
+| Patient | `chloe.example@healthtrack.demo` | `Patient1234` |
+| Patient | `dev.placeholder@healthtrack.demo` | `Patient1234` |
+| Patient | `esha.test@healthtrack.demo` | `Patient1234` |
+| Patient | `farid.fictional@healthtrack.demo` (no entries, shows the empty states) | `Patient1234` |
+
+The six patients, their dates of birth and their symptom histories are the same records the original FastAPI version seeded.
 
 All seeded data is synthetic. The sign-in page has two buttons that fill the demo credentials for you.
 
@@ -148,6 +156,7 @@ healthtrack-mern/
 | [docs/DEPLOY-RAILWAY.md](docs/DEPLOY-RAILWAY.md) | The same deployment on Railway, if you prefer that host. |
 | [docs/RUN-LOCALLY.md](docs/RUN-LOCALLY.md) | Local setup, including the two-terminal dev flow and common errors. |
 | [docs/TEST-REPORT.md](docs/TEST-REPORT.md) | What was tested, how, and what the results were. |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | The errors people actually hit, and what each one means. |
 
 ## Honest limits
 

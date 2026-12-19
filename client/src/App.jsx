@@ -28,6 +28,9 @@ import DoctorOverview from './pages/doctor/Overview.jsx';
 import DoctorPatients from './pages/doctor/Patients.jsx';
 import PatientDetail from './pages/doctor/PatientDetail.jsx';
 import AdminOverview from './pages/admin/Overview.jsx';
+import AdminAccounts from './pages/admin/Accounts.jsx';
+import AdminAudit from './pages/admin/Audit.jsx';
+import DoctorModel from './pages/doctor/Model.jsx';
 
 // The menu for each portal. Keeping them here means the layout never hard-codes
 // a path that the router does not have.
@@ -42,9 +45,14 @@ const PATIENT_NAV = [
 const DOCTOR_NAV = [
   { to: '/clinic/overview', label: 'Overview' },
   { to: '/clinic/patients', label: 'Patients' },
+  { to: '/clinic/model', label: 'Model' },
 ];
 
-const ADMIN_NAV = [{ to: '/admin/overview', label: 'Accounts' }];
+const ADMIN_NAV = [
+  { to: '/admin/overview', label: 'Overview' },
+  { to: '/admin/accounts', label: 'Accounts' },
+  { to: '/admin/audit', label: 'Audit log' },
+];
 
 /**
  * Where each role belongs. Kept in one function so a new role cannot be added to
@@ -76,7 +84,8 @@ function RequireRole({ role, children }) {
   if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== role) {
-    return <Navigate to={homeFor(user.role)} replace />;
+    // Deliberately a page, not a redirect: the visitor should see why.
+    return <Navigate to="/denied" replace />;
   }
   return children;
 }
@@ -87,6 +96,41 @@ function Home() {
   if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
   return <Navigate to={homeFor(user.role)} replace />;
+}
+
+/**
+ * Shown when a signed-in user opens a portal that is not theirs. The original
+ * project had this page; silently redirecting leaves the visitor wondering what
+ * happened.
+ */
+function AccessDenied() {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingScreen />;
+  if (!user) return <Navigate to="/login" replace />;
+  return (
+    <div className="center-screen">
+      <h1>Access denied</h1>
+      <p className="muted">
+        This area is for a different kind of account. You are signed in as {user.fullName} ({user.role}).
+      </p>
+      <a className="btn btn-primary" href={homeFor(user.role)}>
+        Go to my {user.role === 'patient' ? 'patient portal' : user.role === 'doctor' ? 'clinic' : 'admin area'}
+      </a>
+    </div>
+  );
+}
+
+/** The 404 page. A wrong address says so instead of pretending to be home. */
+function NotFound() {
+  return (
+    <div className="center-screen">
+      <h1>Page not found</h1>
+      <p className="muted">That address does not exist in HealthTrack.</p>
+      <a className="btn btn-primary" href="/">
+        Go home
+      </a>
+    </div>
+  );
 }
 
 /** Signed-in visitors should not see the login form again. */
@@ -136,6 +180,7 @@ export default function App() {
             <Route path="overview" element={<DoctorOverview />} />
             <Route path="patients" element={<DoctorPatients />} />
             <Route path="patients/:patientCode" element={<PatientDetail />} />
+            <Route path="model" element={<DoctorModel />} />
           </Route>
 
           {/* Admin portal: account management only, no clinical pages */}
@@ -149,11 +194,14 @@ export default function App() {
           >
             <Route index element={<Navigate to="overview" replace />} />
             <Route path="overview" element={<AdminOverview />} />
+            <Route path="accounts" element={<AdminAccounts />} />
+            <Route path="audit" element={<AdminAudit />} />
           </Route>
 
-          {/* Home and anything unknown */}
+          {/* Home, access denied, and anything unknown */}
           <Route path="/" element={<Home />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="/denied" element={<AccessDenied />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

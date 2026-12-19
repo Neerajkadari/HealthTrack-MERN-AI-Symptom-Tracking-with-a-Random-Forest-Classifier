@@ -23,7 +23,7 @@ const MODEL_PATH = path.join(__dirname, 'model.json');
 
 // The version string stored with every assessment, so an old result can be
 // recognised after the model is retrained.
-const MODEL_VERSION = 'healthtrack-js-rf-200-v1';
+const MODEL_VERSION = 'healthtrack-js-rf-280-v1';
 
 /** Read a CSV file from the data folder as text. */
 function readData(fileName) {
@@ -38,7 +38,7 @@ function trainAndSave() {
 
   // 2. Train the forest. The options are fixed so the result is reproducible.
   const startedAt = Date.now();
-  const model = trainForest(training.rows, { numTrees: 200, maxDepth: 12, minLeaf: 1, seed: 42 });
+  const model = trainForest(training.rows, { numTrees: 280, maxDepth: 12, minLeaf: 1, seed: 42, balanced: true });
   const trainingMs = Date.now() - startedAt;
 
   // 3. Score it on rows it has never seen.

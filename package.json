@@ -14,6 +14,7 @@
     "seed": "node server/src/services/seed.js",
     "train": "node server/src/ml/train.js",
     "test": "npm --prefix server test",
-    "dev:db": "node server/src/dev/local-db.js"
+    "dev:db": "node server/src/dev/local-db.js",
+    "evaluate": "npm --prefix server run evaluate"
   }
 }

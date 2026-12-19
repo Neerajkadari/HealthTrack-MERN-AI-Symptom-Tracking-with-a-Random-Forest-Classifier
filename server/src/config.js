@@ -60,7 +60,20 @@ module.exports = {
 
   // Authentication settings.
   jwtSecret,
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  // How long a sign-in lasts. Short on purpose: a token is a claim, and the
+  // shorter it lives the less a leaked one is worth. 60 minutes by default, the
+  // same window the original HealthTrack used.
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '60m',
+
+  // Failed sign-in lockout: N failures for one email inside the window and that
+  // email is refused until the window passes. Successful sign-in clears it.
+  maxFailedLogins: asPort(process.env.MAX_FAILED_LOGINS, 5),
+  lockoutMinutes: asPort(process.env.LOCKOUT_MINUTES, 10),
+
+  // Off by default. When on, the two symptom endpoints accept requests with no
+  // token so a reviewer can try them with plain curl. Every other endpoint still
+  // requires a sign-in. Never turn this on for a real deployment.
+  openSymptomApi: asBoolean(process.env.OPEN_SYMPTOM_API, false),
 
   // CORS: in development the React dev server calls the API from another port.
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',

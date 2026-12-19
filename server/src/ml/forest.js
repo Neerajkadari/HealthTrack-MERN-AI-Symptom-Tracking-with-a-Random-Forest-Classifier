@@ -230,10 +230,16 @@ function flattenTree(node, out) {
  * @returns {{labels: string[], trees: object[], options: object}}
  */
 function trainForest(rows, options = {}) {
-  const numTrees = options.numTrees || 200;
+  const numTrees = options.numTrees || 280;
   const maxDepth = options.maxDepth || 12;
   const minLeaf = options.minLeaf || 1;
   const seed = options.seed || 42;
+  // When true, each tree's bootstrap sample is drawn class by class instead of
+  // row by row, so a condition with 80 training rows counts as much as one with
+  // 200. That is this forest's version of scikit-learn's
+  // class_weight="balanced_subsample", and it matters here because the dataset
+  // is uneven: a rare condition would otherwise almost never reach a leaf.
+  const balanced = options.balanced !== false;
 
   // Turn label text into numbers once, and keep the mapping to turn it back.
   const labels = [...new Set(rows.map((row) => row.label))].sort();
@@ -248,18 +254,30 @@ function trainForest(rows, options = {}) {
   const rand = seededRandom(seed);
   const trainingOptions = { X, y, numClasses: labels.length, maxDepth, minLeaf, mtry };
 
+  // Rows grouped by class, used for the balanced draw below.
+  const rowsByClass = labels.map(() => []);
+  for (let i = 0; i < y.length; i += 1) rowsByClass[y[i]].push(i);
+
   // Grow each tree on its own bootstrap sample and store it flat.
   const trees = [];
   for (let t = 0; t < numTrees; t += 1) {
     const sample = new Array(X.length);
-    for (let i = 0; i < X.length; i += 1) sample[i] = Math.floor(rand() * X.length);
+    for (let i = 0; i < X.length; i += 1) {
+      if (balanced) {
+        // Pick a class uniformly, then a random row inside it.
+        const classRows = rowsByClass[Math.floor(rand() * rowsByClass.length)];
+        sample[i] = classRows[Math.floor(rand() * classRows.length)];
+      } else {
+        sample[i] = Math.floor(rand() * X.length);
+      }
+    }
     const root = buildTree(sample, 0, trainingOptions, rand);
     const flat = { f: [], l: [], r: [], v: [] };
     flattenTree(root, flat);
     trees.push(flat);
   }
 
-  return { labels, trees, options: { numTrees, maxDepth, minLeaf, seed, mtry } };
+  return { labels, trees, options: { numTrees, maxDepth, minLeaf, seed, mtry, balanced } };
 }
 
 /**

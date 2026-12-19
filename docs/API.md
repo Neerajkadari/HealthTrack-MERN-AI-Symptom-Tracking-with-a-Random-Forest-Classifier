@@ -72,13 +72,22 @@ Account management only. These routes never return symptom text or model output;
 
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
-| GET | `/api/admin/overview` | — | `{totals, patients, doctors, admins}`; each patient carries `totalEntries` and `lastEntryAt` |
-| POST | `/api/admin/doctors` | `{fullName, email, password}` | 201 `{message, user}`; 409 if the email is taken, 400 with field messages if a field is invalid |
-| PATCH | `/api/admin/users/:id/status` | `{isActive: true \| false}` | `{message, user}`; 400 when an admin targets their own account |
+| GET | `/api/admin/overview` | — | `{totals, patients, doctors, admins, recentActivity}`; each patient carries `totalEntries` and `lastEntryAt`, `recentActivity` is the newest 8 audit events |
+| GET | `/api/admin/accounts` | `role=patient\|doctor\|admin`, `q`, `page`, `pageSize` | `{items, total, page, pageSize, pages}` |
+| POST | `/api/admin/accounts` | `{role: doctor\|admin, fullName, email, password}` | 201 `{message, user}`; 409 if the email is taken, 400 with field messages |
+| PATCH | `/api/admin/accounts/:role/:id` | `{fullName?, isActive?}` | `{message, user}`; 400 when an admin deactivates themselves or the last active admin |
+| POST | `/api/admin/accounts/:role/:id/role` | `{newRole: doctor\|admin}` | `{message, user}`; 400 when an admin demotes themselves or the last active admin |
+| GET | `/api/admin/audit` | `actorRole=patient\|doctor\|admin\|anonymous`, `action` (prefix), `page`, `pageSize` | `{items, total, page, pageSize, pages}` |
 
-`totals` is `{patients, activePatients, doctors, activeDoctors, admins, entries, assessments}`.
+`totals` is `{patients, activePatients, inactivePatients, doctors, activeDoctors, admins, activeAdmins, entries, assessments, auditEvents}`.
 
 Switching an account off keeps every record and blocks sign-in immediately, including requests made with a token issued before the switch: the auth middleware re-reads the account on every request.
+
+## Assessments and model results
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/api/assessments/:id` | the patient who owns it, or any doctor. Includes `patientCode` and `patientName` |
 
 ## Model
 

@@ -1,21 +1,25 @@
 /**
  * routes/admin.js
  * -----------------------------------------------------------------------------
- * Purpose: the administrator's side of the app, kept deliberately small.
+ * Purpose: the administrator's side of the app, and the audit trail.
  *
- * An admin does not touch clinical data. The three things an admin can do are:
+ * An admin does not touch clinical data. The job is accounts and accountability:
  *
- *   GET   /api/admin/overview            every patient and doctor, with counts
- *   POST  /api/admin/doctors             create a doctor account
- *   PATCH /api/admin/users/:id/status    switch any account on or off
+ *   GET   /api/admin/overview                     counts, recent activity
+ *   GET   /api/admin/accounts?role&q&page         one role's accounts, searchable
+ *   POST  /api/admin/accounts                     create a doctor or an admin
+ *   PATCH /api/admin/accounts/:role/:id           rename, switch on/off
+ *   POST  /api/admin/accounts/:role/:id/role      move staff between doctor and admin
+ *   GET   /api/admin/audit?actorRole&action&page  the audit log, newest first
  *
- * Why these three and nothing more: the product question is "who can use this
- * system, and can a departed employee still get in". Reading a patient's symptom
- * history is a clinical act, so it stays with doctors. That boundary is the point
- * of having a third role at all, and it is written down in docs/ARCHITECTURE.md.
+ * Two rules protect the system from its own administrators: nobody can switch
+ * their own account off or demote themselves, and the last active admin can never
+ * be removed. Without those, one click could leave a deployment with no one able
+ * to administer it.
  *
- * Every route in this file is guarded by the same router-level check: a valid
- * token, and the admin role on the account row.
+ * Reading a patient's symptom history is a clinical act, so it stays with doctors.
+ * That boundary is the point of having a third role at all, and it is written down
+ * in docs/ARCHITECTURE.md.
  */
 
 const express = require('express');
@@ -24,9 +28,11 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const SymptomLog = require('../models/SymptomLog');
 const Assessment = require('../models/Assessment');
+const AuditLog = require('../models/AuditLog');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { asyncHandler } = require('../lib/asyncHandler');
 const { badRequest, notFound, conflict } = require('../lib/errors');
+const audit = require('../services/audit');
 const v = require('../lib/validate');
 
 const router = express.Router();
@@ -35,22 +41,46 @@ const router = express.Router();
 // req.user exists and is an admin.
 router.use(authenticate, requireRole('admin'));
 
+// The two roles an admin may create or convert between. Patients only ever arrive
+// through registration, and an admin account is never turned into a patient.
+const STAFF_ROLES = ['doctor', 'admin'];
+const ALL_ROLES = ['patient', 'doctor', 'admin'];
+
+/** How many active admins exist, used to protect the last one. */
+function activeAdminCount() {
+  return User.countDocuments({ role: 'admin', isActive: true });
+}
+
+/** Turn a user document into the account row the admin page renders. */
+function accountOut(user) {
+  return {
+    id: user._id.toString(),
+    role: user.role,
+    fullName: user.fullName,
+    email: user.email,
+    patientCode: user.patientCode || null,
+    isActive: user.isActive,
+    isDemo: user.isDemo,
+    createdAt: user.createdAt.toISOString(),
+  };
+}
+
 /**
  * GET /api/admin/overview
- * The account dashboard: totals, every patient with their entry count, and every
- * doctor. No symptom text and no clinical detail, because an admin does not need
- * it to manage accounts.
+ * Counts for every role, the recent activity feed, and the account tables the
+ * dashboard shows. No symptom text: an admin manages access, not care.
  */
 router.get(
   '/overview',
   asyncHandler(async (req, res) => {
     // The independent counts run together rather than one after another.
-    const [patients, doctors, admins, entries, assessments] = await Promise.all([
+    const [patients, doctors, admins, entries, assessments, auditEvents] = await Promise.all([
       User.find({ role: 'patient' }).sort({ createdAt: 1 }),
       User.find({ role: 'doctor' }).sort({ createdAt: 1 }),
       User.find({ role: 'admin' }).sort({ createdAt: 1 }),
       SymptomLog.countDocuments({}),
       Assessment.countDocuments({}),
+      AuditLog.countDocuments({}),
     ]);
 
     // One aggregation gives every patient's entry count and last activity, which
@@ -67,132 +97,241 @@ router.get(
     ]);
     const statsById = new Map(perPatient.map((row) => [row._id.toString(), row]));
 
-    // The shape the client renders. Patient rows carry the counts; doctor rows
-    // carry only account facts, because doctors own no records of their own.
     const patientRows = patients.map((patient) => {
       const stat = statsById.get(patient._id.toString());
       return {
-        id: patient._id.toString(),
-        role: 'patient',
-        fullName: patient.fullName,
-        email: patient.email,
-        patientCode: patient.patientCode || null,
-        isActive: patient.isActive,
-        isDemo: patient.isDemo,
-        createdAt: patient.createdAt.toISOString(),
+        ...accountOut(patient),
         totalEntries: stat?.totalEntries || 0,
         lastEntryAt: stat?.lastEntryAt ? stat.lastEntryAt.toISOString() : null,
       };
     });
 
-    const doctorRows = doctors.map((doctor) => ({
-      id: doctor._id.toString(),
-      role: 'doctor',
-      fullName: doctor.fullName,
-      email: doctor.email,
-      isActive: doctor.isActive,
-      isDemo: doctor.isDemo,
-      createdAt: doctor.createdAt.toISOString(),
-    }));
-
-    const adminRows = admins.map((admin) => ({
-      id: admin._id.toString(),
-      role: 'admin',
-      fullName: admin.fullName,
-      email: admin.email,
-      isActive: admin.isActive,
-      isDemo: admin.isDemo,
-      createdAt: admin.createdAt.toISOString(),
-    }));
+    // The newest audit rows, so the dashboard shows what has been happening.
+    const recent = await AuditLog.find({}).sort({ createdAt: -1 }).limit(8);
+    const names = await audit.namesFor(recent);
 
     res.json({
       totals: {
         patients: patients.length,
         activePatients: patients.filter((patient) => patient.isActive).length,
+        inactivePatients: patients.filter((patient) => !patient.isActive).length,
         doctors: doctors.length,
         activeDoctors: doctors.filter((doctor) => doctor.isActive).length,
         admins: admins.length,
+        activeAdmins: admins.filter((admin) => admin.isActive).length,
         entries,
         assessments,
+        auditEvents,
       },
       patients: patientRows,
-      doctors: doctorRows,
-      admins: adminRows,
+      doctors: doctors.map(accountOut),
+      admins: admins.map(accountOut),
+      recentActivity: recent.map((row) => row.toPublic(names.get(row.actorId ? row.actorId.toString() : ''))),
     });
   })
 );
 
 /**
- * POST /api/admin/doctors
- * Create a doctor account. Doctors cannot register themselves: a public form that
- * can mint clinical access is a hole, so the only path is an admin here (or the
- * seed script on a fresh deployment).
+ * GET /api/admin/accounts
+ * One role's accounts, newest first, with a search box and paging.
  *
- * Body: { fullName, email, password }
+ * Query: role=patient|doctor|admin, q, page, pageSize
+ */
+router.get(
+  '/accounts',
+  asyncHandler(async (req, res) => {
+    const role = ALL_ROLES.includes(req.query.role) ? req.query.role : 'patient';
+    const search = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 10, 1), 50);
+
+    // Search is escaped so a typed ".*" cannot become a wildcard query.
+    const filter = { role };
+    if (search) {
+      const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ fullName: pattern }, { email: pattern }, { patientCode: pattern }];
+    }
+
+    const [total, rows] = await Promise.all([
+      User.countDocuments(filter),
+      User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * pageSize).limit(pageSize),
+    ]);
+
+    res.json({
+      items: rows.map(accountOut),
+      total,
+      page,
+      pageSize,
+      pages: Math.max(1, Math.ceil(total / pageSize)),
+    });
+  })
+);
+
+/**
+ * POST /api/admin/accounts
+ * Create a doctor or an admin. Body: { role, fullName, email, password }.
  */
 router.post(
-  '/doctors',
+  '/accounts',
   asyncHandler(async (req, res) => {
     const body = req.body || {};
 
-    // 1. Validate the three fields, reusing the same rules the patient form uses.
+    const role = v.oneOf(body.role, 'role', STAFF_ROLES, 'Role');
     const fullName = v.requiredString(body.fullName, 'fullName', { min: 2, max: 120, label: 'Full name' });
     const email = v.requiredEmail(body.email);
     const password = v.requiredPassword(body.password);
 
-    // 2. The email is the login identity, so it must be unused across every role.
     if (await User.exists({ email })) {
       throw conflict('An account with this email already exists.', { email: 'Already registered.' });
     }
 
-    // 3. Create the account. No patientCode: that field belongs to patients.
-    const doctor = await User.create({
-      role: 'doctor',
+    const created = await User.create({
+      role,
       fullName,
       email,
-      passwordHash: await bcrypt.hash(password, 10),
+      passwordHash: await bcrypt.hash(password, 12),
     });
 
-    res.status(201).json({
-      message: 'Doctor account created.',
-      user: doctor.toPublic(),
+    await audit.record({
+      actor: req.user,
+      actorRole: 'admin',
+      action: `admin.create_${role}`,
+      targetType: role,
+      targetId: created._id.toString(),
+      detail: email,
     });
+
+    res.status(201).json({ message: `${role === 'admin' ? 'Admin' : 'Doctor'} account created.`, user: created.toPublic() });
   })
 );
 
 /**
- * PATCH /api/admin/users/:id/status
- * Switch any account on or off. Deactivating keeps every record and blocks
- * sign-in immediately, because the auth middleware re-reads the account on every
- * request instead of trusting the token's claims.
- *
- * Body: { isActive: true | false }
+ * PATCH /api/admin/accounts/:role/:id
+ * Rename an account, switch it on or off, or both.
+ * Body: { fullName?, isActive? }
  */
 router.patch(
-  '/users/:id/status',
+  '/accounts/:role/:id',
   asyncHandler(async (req, res) => {
-    const isActive = req.body?.isActive;
-    if (typeof isActive !== 'boolean') {
-      throw badRequest('isActive must be true or false.', { isActive: 'Send true or false.' });
+    const { role, id } = req.params;
+    if (!ALL_ROLES.includes(role)) throw notFound('Unknown account type.');
+
+    const target = await User.findOne({ _id: id, role });
+    if (!target) throw notFound('Account not found.');
+
+    const body = req.body || {};
+    const changes = {};
+
+    if (body.fullName !== undefined) {
+      changes.fullName = v.requiredString(body.fullName, 'fullName', { min: 2, max: 120, label: 'Full name' });
+    }
+    if (body.isActive !== undefined) {
+      if (typeof body.isActive !== 'boolean') {
+        throw badRequest('isActive must be true or false.', { isActive: 'Send true or false.' });
+      }
+      // The two lock-out rules: not yourself, and never the last active admin.
+      if (body.isActive === false && role === 'admin' && (target._id.equals(req.user._id) || (await activeAdminCount()) <= 1)) {
+        throw badRequest('You cannot deactivate your own account or the last active administrator.', {
+          isActive: 'Ask another admin, or use the database.',
+        });
+      }
+      changes.isActive = body.isActive;
     }
 
-    const target = await User.findById(req.params.id);
-    if (!target) throw notFound('No account with that id.');
-
-    // An admin locking themselves out would need a database edit to undo, so the
-    // API refuses that one case outright.
-    if (target._id.equals(req.user._id)) {
-      throw badRequest('You cannot switch your own account off.', {
-        isActive: 'Ask another admin, or use the database.',
-      });
+    if (Object.keys(changes).length === 0) {
+      throw badRequest('Nothing to update. Send fullName, isActive, or both.');
     }
 
-    target.isActive = isActive;
+    Object.assign(target, changes);
     await target.save();
 
+    // The action name records what actually changed, so the log reads clearly.
+    const action = changes.isActive === undefined
+      ? `admin.update_${role}`
+      : `admin.${changes.isActive ? 'activate' : 'deactivate'}_${role}`;
+
+    await audit.record({
+      actor: req.user,
+      actorRole: 'admin',
+      action,
+      targetType: role,
+      targetId: target.patientCode || target._id.toString(),
+      detail: Object.keys(changes).sort().join(', '),
+    });
+
+    res.json({ message: 'Account updated.', user: target.toPublic() });
+  })
+);
+
+/**
+ * POST /api/admin/accounts/:role/:id/role
+ * Move a staff account between doctor and admin. Patient accounts stay patients.
+ * Body: { newRole: "doctor" | "admin" }
+ */
+router.post(
+  '/accounts/:role/:id/role',
+  asyncHandler(async (req, res) => {
+    const { role, id } = req.params;
+    if (!STAFF_ROLES.includes(role)) {
+      throw badRequest('Only doctor and admin accounts can change role. Patient accounts stay patients.');
+    }
+    const newRole = v.oneOf(req.body?.newRole, 'newRole', STAFF_ROLES, 'New role');
+
+    const target = await User.findOne({ _id: id, role });
+    if (!target) throw notFound('Account not found.');
+    if (newRole === role) {
+      return res.json({ message: 'Role unchanged.', user: target.toPublic() });
+    }
+
+    // Demoting yourself, or the last admin, would leave nobody in charge.
+    if (role === 'admin' && (target._id.equals(req.user._id) || (await activeAdminCount()) <= 1)) {
+      throw badRequest('You cannot remove your own admin role or the last active administrator.');
+    }
+
+    target.role = newRole;
+    await target.save();
+
+    await audit.record({
+      actor: req.user,
+      actorRole: 'admin',
+      action: 'admin.change_role',
+      targetType: newRole,
+      targetId: target._id.toString(),
+      detail: `${role} -> ${newRole}`,
+    });
+
+    res.json({ message: `Account is now a ${newRole}.`, user: target.toPublic() });
+  })
+);
+
+/**
+ * GET /api/admin/audit
+ * The audit log, newest first. Query: actorRole, action (prefix), page, pageSize.
+ */
+router.get(
+  '/audit',
+  asyncHandler(async (req, res) => {
+    const actorRole = ['patient', 'doctor', 'admin', 'anonymous'].includes(req.query.actorRole) ? req.query.actorRole : null;
+    const action = typeof req.query.action === 'string' ? req.query.action.trim() : '';
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 20, 1), 100);
+
+    const filter = {};
+    if (actorRole) filter.actorRole = actorRole;
+    if (action) filter.action = new RegExp('^' + action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+
+    const [total, rows] = await Promise.all([
+      AuditLog.countDocuments(filter),
+      AuditLog.find(filter).sort({ createdAt: -1 }).skip((page - 1) * pageSize).limit(pageSize),
+    ]);
+    const names = await audit.namesFor(rows);
+
     res.json({
-      message: isActive ? 'Account switched on.' : 'Account switched off.',
-      user: target.toPublic(),
+      items: rows.map((row) => row.toPublic(names.get(row.actorId ? row.actorId.toString() : ''))),
+      total,
+      page,
+      pageSize,
+      pages: Math.max(1, Math.ceil(total / pageSize)),
     });
   })
 );

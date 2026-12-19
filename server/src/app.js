@@ -26,6 +26,8 @@ const authRoutes = require('./routes/auth');
 const patientRoutes = require('./routes/patients');
 const doctorRoutes = require('./routes/doctor');
 const adminRoutes = require('./routes/admin');
+const assessmentRoutes = require('./routes/assessments');
+const openSymptomRoutes = require('./routes/openSymptoms');
 const mlRoutes = require('./routes/ml');
 const healthRoutes = require('./routes/health');
 const { notFoundHandler, errorHandler } = require('./middleware/errors');
@@ -77,8 +79,10 @@ function createApp() {
   app.use('/api/health', healthRoutes);   // public: used by Railway
   app.use('/api/auth', authRoutes);       // register, login, me, logout
   app.use('/api/patients', patientRoutes); // a patient's own data
+  app.use('/api/patients', openSymptomRoutes); // optional reviewer mode, see the file
   app.use('/api/doctor', doctorRoutes);   // a doctor's view of all patients
   app.use('/api/admin', adminRoutes);     // account management (admin only)
+  app.use('/api/assessments', assessmentRoutes); // one saved model result by id
   app.use('/api/ml', mlRoutes);           // what the model is
 
   // 5. Anything else under /api is a JSON 404, never the HTML app.

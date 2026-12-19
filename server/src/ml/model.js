@@ -85,7 +85,7 @@ function createModel(payload) {
 
   return {
     version: payload.version,
-    meta: payload.meta,
+    meta: { ...payload.meta, trainedAt: payload.createdAt || payload.meta?.trainedAt || null },
     features,
     labels,
     trees,
@@ -108,10 +108,10 @@ function loadModelFromDisk() {
  */
 function trainFromBundledData() {
   const training = parseCsv(fs.readFileSync(path.join(DATA_DIR, 'Training.csv'), 'utf8'));
-  const forest = trainForest(training.rows, { numTrees: 200, maxDepth: 12, minLeaf: 1, seed: 42 });
+  const forest = trainForest(training.rows, { numTrees: 280, maxDepth: 12, minLeaf: 1, seed: 42, balanced: true });
   console.warn('[ml] model.json not found, trained a fresh forest from data/Training.csv');
   return createModel({
-    version: 'healthtrack-js-rf-200-v1',
+    version: 'healthtrack-js-rf-280-v1',
     features: training.features,
     labels: forest.labels,
     trees: forest.trees,
@@ -136,7 +136,10 @@ function modelInfo() {
   const model = getModel();
   return {
     version: model.version,
-    algorithm: 'Random Forest (200 decision trees, written in JavaScript)',
+    algorithm: 'Random Forest (280 decision trees, written in JavaScript)',
+    trainedAt: model.meta.trainedAt || null,
+    symptoms: model.vocabulary,
+    conditions: model.labels.slice().sort(),
     symptomCount: model.features.length,
     conditionCount: model.labels.length,
     trainingRows: model.meta.trainingRows,

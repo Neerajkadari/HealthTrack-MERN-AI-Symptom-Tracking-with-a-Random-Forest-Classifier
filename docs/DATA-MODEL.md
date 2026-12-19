@@ -22,6 +22,28 @@ One document per account. Patients, doctors and admins live in the same collecti
 
 Indexes: `email` (unique), `role`, `patientCode` (unique, sparse).
 
+## `auditlogs`
+
+One row per security-relevant action. Written in the same request as the action.
+
+| Field | Type | Notes |
+|---|---|---|
+| `actorId` | ObjectId → users, nullable | null for an anonymous event such as a failed sign-in with an unknown email |
+| `actorRole` | string, `patient`/`doctor`/`admin`/`anonymous` | indexed with `action` |
+| `action` | string, max 60 | e.g. `auth.login`, `auth.login_failed`, `admin.create_doctor`, `doctor.view_patient` |
+| `targetType`, `targetId` | string, nullable | what the action touched |
+| `detail` | string, max 300 | a short note; never clinical text |
+| `createdAt` | date | indexed, newest-first reads |
+
+## `revokedtokens`
+
+The tokens that were signed out, so sign-out is real and not just a deleted cookie.
+
+| Field | Type | Notes |
+|---|---|---|
+| `jti` | string, unique | the token's own id claim |
+| `expiresAt` | date | a TTL index deletes the row once the token would have expired anyway |
+
 `age` is computed at read time from `dateOfBirth`, never stored, so it cannot drift.
 
 ## `symptomlogs`

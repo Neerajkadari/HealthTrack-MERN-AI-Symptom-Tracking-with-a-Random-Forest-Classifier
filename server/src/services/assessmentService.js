@@ -21,11 +21,13 @@ const { checkRedFlags, matchVocabulary } = require('../ml/safety');
 const { AppError } = require('../lib/errors');
 
 // How far back an automatic analysis looks for symptoms.
-const LOOKBACK_DAYS = 14;
+const LOOKBACK_DAYS = 14; // a manual run looks back this far
+const AUTO_LOOKBACK_DAYS = 7; // an automatic run after a save looks back this far
 
 // The most entries one assessment may read, so a long history cannot make a
 // single request slow.
-const MAX_LOGS = 50;
+const MAX_LOGS = 50; // a manual run reads at most this many entries
+const AUTO_MAX_LOGS = 30; // an automatic run reads at most this many
 
 /**
  * Turn a list of entries into the model's symptom names.
@@ -148,9 +150,12 @@ async function runAutoAssessment(patient, savedLog) {
     if (matchVocabulary(`${savedLog.description} ${savedLog.notes || ''}`, model.vocabulary).length === 0) {
       return null;
     }
-    const recent = await SymptomLog.find({ patient: patient._id })
+    // The automatic run is deliberately narrower than a manual one: the last
+    // week and at most 30 entries, so it reflects the current picture.
+    const since = new Date(Date.now() - AUTO_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+    const recent = await SymptomLog.find({ patient: patient._id, createdAt: { $gte: since } })
       .sort({ createdAt: -1 })
-      .limit(MAX_LOGS);
+      .limit(AUTO_MAX_LOGS);
     return await runAssessment(patient, { source: 'auto', logs: recent });
   } catch (error) {
     console.warn('[ml] automatic assessment skipped:', error.message);
@@ -158,4 +163,4 @@ async function runAutoAssessment(patient, savedLog) {
   }
 }
 
-module.exports = { runAssessment, runAutoAssessment, symptomsFromLogs, flagsFromLogs, LOOKBACK_DAYS };
+module.exports = { runAssessment, runAutoAssessment, symptomsFromLogs, flagsFromLogs, LOOKBACK_DAYS, AUTO_LOOKBACK_DAYS, MAX_LOGS, AUTO_MAX_LOGS };

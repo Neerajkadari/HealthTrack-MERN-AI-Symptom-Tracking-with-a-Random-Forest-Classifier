@@ -49,10 +49,16 @@ describe('the doctor view', () => {
     const response = await request(app).get('/api/doctor/overview').set(auth(doctor.token));
 
     assert.equal(response.status, 200);
-    assert.equal(response.body.totals.patients, 1);
-    assert.equal(response.body.totals.entries, 1);
-    assert.equal(response.body.totals.flaggedPatients, 1);
-    assert.equal(response.body.recentEntries[0].patientName, 'Test Patient');
+    // The overview now mirrors the original dashboard: metrics, a daily trend,
+    // a review queue and rule alerts.
+    assert.equal(response.body.metrics.totalPatients, 1);
+    assert.equal(response.body.metrics.totalEntries, 1);
+    assert.equal(response.body.metrics.patientsWithHighSeverity, 1);
+    assert.equal(response.body.metrics.highSeverityEntries, 1);
+    assert.equal(response.body.dailyTrend.length, response.body.metrics.windowDays);
+    assert.equal(response.body.recentActivity[0].patientName, 'Test Patient');
+    assert.equal(response.body.reviewQueue[0].patientName, 'Test Patient');
+    assert.ok(response.body.notes.reviewQueue.includes('severity'));
   });
 
   test('the directory lists patients with their latest entry', async () => {

@@ -33,5 +33,6 @@ const unauthorized = (message = 'Sign in to continue.') => new AppError(401, mes
 const forbidden = (message = 'You do not have access to this.') => new AppError(403, message, 'forbidden');
 const notFound = (message = 'Not found.') => new AppError(404, message, 'not_found');
 const conflict = (message, fields) => new AppError(409, message, 'conflict', fields);
+const tooMany = (message, fields) => new AppError(429, message, 'too_many_requests', fields);
 
-module.exports = { AppError, badRequest, unauthorized, forbidden, notFound, conflict };
+module.exports = { AppError, badRequest, unauthorized, forbidden, notFound, conflict, tooMany };

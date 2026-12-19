@@ -13,7 +13,8 @@
     "seed": "node src/services/seed.js",
     "train": "node src/ml/train.js",
     "test": "node --test test/*.test.js",
-    "dev:db": "node src/dev/local-db.js"
+    "dev:db": "node src/dev/local-db.js",
+    "evaluate": "node src/ml/evaluate.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -9,13 +9,15 @@
  */
 
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../auth.jsx';
+import { Link } from 'react-router-dom';
+import { endpoints } from '../api.js';
 import { Alert, Button, Field, Input, Select } from '../components/ui.jsx';
 
 export default function Register() {
-  const { register } = useAuth();
-  const navigate = useNavigate();
+  // The created account, shown on the success screen. Registration does not sign
+  // the patient in: they get their patient ID first, then sign in with the
+  // password they just chose.
+  const [created, setCreated] = useState(null);
 
   // One object holds the form, which keeps the change handler tiny.
   const [form, setForm] = useState({
@@ -42,19 +44,50 @@ export default function Register() {
     setFieldErrors({});
     setSubmitting(true);
     try {
-      await register({
+      const response = await endpoints.register({
         ...form,
         // An empty gender select must be left out, not sent as "".
         gender: form.gender || undefined,
         phone: form.phone || undefined,
       });
-      navigate('/app/dashboard', { replace: true });
+      setCreated(response);
     } catch (apiError) {
       setError(apiError.message);
       setFieldErrors(apiError.fields || {});
     } finally {
       setSubmitting(false);
     }
+  }
+
+  // The success screen: the patient ID is the one thing to take away from here.
+  if (created) {
+    return (
+      <div className="auth">
+        <aside className="auth-brand">
+          <div className="auth-brand-inner">
+            <p className="auth-kicker">HealthTrack</p>
+            <h1>Your account is ready.</h1>
+            <p className="auth-lede">
+              Sign in with the email and password you just chose. Keep your patient ID: a doctor needs it to open your
+              record.
+            </p>
+          </div>
+          <p className="auth-foot">Demo project. Synthetic data only. Not a certified medical product.</p>
+        </aside>
+
+        <main className="auth-form-panel">
+          <div className="auth-form">
+            <h2>Registration successful</h2>
+            <p className="auth-sub">Write this down before you continue.</p>
+            <Alert tone="success" title="Your patient ID">
+              <p className="patient-id">{created.patientId}</p>
+            </Alert>
+            <p className="muted">Signed up as {created.fullName} ({created.email}).</p>
+            <Link className="btn btn-primary btn-block" to="/login">Go to sign in</Link>
+          </div>
+        </main>
+      </div>
+    );
   }
 
   return (

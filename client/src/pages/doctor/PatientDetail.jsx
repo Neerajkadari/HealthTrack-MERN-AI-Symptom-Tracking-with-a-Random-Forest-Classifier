@@ -13,7 +13,7 @@ import { Link, useParams } from 'react-router-dom';
 import { endpoints } from '../../api.js';
 import TrendChart from '../../components/TrendChart.jsx';
 import { Alert, Badge, Button, Card, ConfidenceNote, EmptyState, ScoreBar, SeverityPill, Spinner, StatCard } from '../../components/ui.jsx';
-import { formatDate, formatDateTime, formatGender, formatPercent } from '../../format.js';
+import { formatDate, formatDateTime, formatGender, formatPercent, formatRelative } from '../../format.js';
 
 export default function PatientDetail() {
   const { patientCode } = useParams();
@@ -75,7 +75,7 @@ export default function PatientDetail() {
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!record) return null;
 
-  const { patient, summary, insights, recentAssessments } = record;
+  const { patient, summary, insights, recentAssessments, safetyFlagEntries = [] } = record;
   const latestAssessment = recentAssessments[0] || null;
 
   return (
@@ -184,6 +184,26 @@ export default function PatientDetail() {
           </table>
         )}
       </Card>
+      <Card title="Red-flag phrases" subtitle="Entries where an emergency phrase matched the patient's own words. The rules are separate from the model.">
+        {safetyFlagEntries.length === 0 ? (
+          <EmptyState title="No red-flag phrases">Nothing in this record matched a rule.</EmptyState>
+        ) : (
+          <ul className="plain-list">
+            {safetyFlagEntries.map((item) => (
+              <li key={item.entryId}>
+                <strong>{item.description}</strong>
+                <span className="muted"> · {formatRelative(item.createdAt)}</span>
+                <div className="chip-wrap">
+                  {item.flags.map((flag) => (
+                    <Badge key={flag.code} tone="danger">{flag.label}</Badge>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
     </div>
   );
 }

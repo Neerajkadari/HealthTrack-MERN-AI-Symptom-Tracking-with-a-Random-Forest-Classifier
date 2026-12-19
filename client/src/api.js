@@ -104,8 +104,11 @@ export const endpoints = {
   doctorRunAssessment: (code, body = {}) => api(`/api/doctor/patients/${code}/assessments`, { method: 'POST', body }),
 
   adminOverview: () => api('/api/admin/overview'),
-  adminCreateDoctor: (body) => api('/api/admin/doctors', { method: 'POST', body }),
-  adminSetStatus: (id, isActive) => api(`/api/admin/users/${id}/status`, { method: 'PATCH', body: { isActive } }),
+  adminAccounts: (query = '') => api(`/api/admin/accounts${query}`),
+  adminCreateAccount: (body) => api('/api/admin/accounts', { method: 'POST', body }),
+  adminUpdateAccount: (role, id, body) => api(`/api/admin/accounts/${role}/${id}`, { method: 'PATCH', body }),
+  adminChangeRole: (role, id, newRole) => api(`/api/admin/accounts/${role}/${id}/role`, { method: 'POST', body: { newRole } }),
+  adminAudit: (query = '') => api(`/api/admin/audit${query}`),
 
   modelInfo: () => api('/api/ml/info'),
   modelSymptoms: () => api('/api/ml/symptoms'),

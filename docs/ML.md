@@ -2,7 +2,7 @@
 
 ## In one paragraph
 
-A **Random Forest of 200 decision trees**, written from scratch in JavaScript, trained on the same public Kaggle symptom dataset the earlier Python version used. Each tree asks yes/no questions about 132 possible symptoms and ends at a condition. At prediction time all 200 trees vote, and the condition with the most votes is the answer. The score shown in the UI is the **share of trees that voted for it**, not a probability.
+A **Random Forest of 280 decision trees**, written from scratch in JavaScript, trained on the same public Kaggle symptom dataset the earlier Python version used. Each tree asks yes/no questions about 132 possible symptoms and ends at a condition. At prediction time all 280 trees vote, and the condition with the most votes is the answer. The score shown in the UI is the **share of trees that voted for it**, not a probability.
 
 ## Why a Random Forest, and why in JavaScript
 
@@ -23,7 +23,7 @@ A **Random Forest of 200 decision trees**, written from scratch in JavaScript, t
 
 1. **Parse the CSV** into rows of 0/1 (`Uint8Array`) plus a label. The files end with a trailing comma, so the parser drops the empty last column first.
 2. **Turn labels into numbers** (0-40) so the maths works on indexes, and keep the mapping to turn them back.
-3. **Grow 200 trees.** For each tree:
+3. **Grow 280 trees.** Each tree draws a class-balanced bootstrap sample, then:
    - draw a **bootstrap sample**: 4,920 rows picked with replacement, so some rows repeat and some are left out. That is what makes the trees different from each other.
    - at each node, pick **11 random features** (`round(sqrt(132))`) as split candidates.
    - score each candidate as "symptom present" versus "symptom absent" using **Gini impurity**; keep the split with the biggest gain.
@@ -57,7 +57,7 @@ They are kept out of the model on purpose: **a model mistake must never be able 
 
 - **Why not a neural network?** 132 binary features and 4,920 rows. A forest is the right size for that, trains in a second, and can be explained line by line. A network would add parameters without adding signal.
 - **What is overfitting and are you overfit?** Memorising the training rows instead of the pattern. The honest answer: the dataset is small and regular, so 97.6% partly reflects that. A real evaluation needs messier data and a held-out set from a different source.
-- **Why 200 trees and depth 12?** 200 makes the vote stable; more barely changed accuracy and only grew the file. Depth 12 was enough for the tree to separate the conditions without growing leaves for single rows.
+- **Why 280 trees and depth 12?** The original scikit-learn model used 280, and at this dataset size more trees barely change accuracy while the file grows. Depth 12 was enough to separate the conditions without growing leaves for single rows.
 - **Why bootstrap sampling?** It decorrelates the trees. Without it every tree would see the same data and make the same mistakes, and averaging would not help.
 - **How would you improve it?** More and messier data, spelling tolerance, confidence calibration (for example isotonic regression on held-out data), and age/sex/history as extra inputs.
 
@@ -69,3 +69,21 @@ npm run train
 ```
 
 It prints trees, rows, training time, test accuracy and any misclassifications, then rewrites `server/src/ml/model.json`. Commit the new file; the API reports the new `modelVersion` on every assessment, so old results stay identifiable.
+
+
+## How the forest is grown (the parts that matter)
+
+- **280 trees.** More trees make the vote share steadier; the cost is training time, which is still under a second on this dataset.
+- **A class-balanced bootstrap.** Each tree draws its sample class by class instead of row by row, so a condition with 80 training rows counts as much as one with 200. This is the JavaScript version of scikit-learn's `class_weight="balanced_subsample"`, and it is why a rare condition can still reach a leaf.
+- **sqrt(features) candidates per split**, the standard Random Forest default: 11 of the 132 symptoms at each node.
+- **Vote share, not probability.** `score` is the fraction of trees whose leaf said that condition. It is not calibrated, and every screen that shows it says so.
+
+## Checking the model
+
+`npm run evaluate` (inside `server/`) retrains fresh forests in memory and prints:
+
+1. train versus test accuracy, so overfitting is visible as a gap;
+2. five-fold stratified cross-validation, so one 42-row test file is not the only evidence;
+3. a confidence-threshold table, showing what happens when the model only answers above a given vote share.
+
+It never touches `model.json`, so it is safe to run against a deployed model.
