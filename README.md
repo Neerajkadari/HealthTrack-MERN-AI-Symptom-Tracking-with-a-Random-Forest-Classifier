@@ -5,7 +5,7 @@ Patient symptom tracking that clinicians can follow. Patients log how they feel;
 This is a **MERN rebuild** of an earlier HealthTrack that used FastAPI, SQLAlchemy, SQLite and a scikit-learn model in Python. Same product, different stack: **MongoDB, Express, React, Node**.
 
 - Live URL: **https://healthtrack-mern.onrender.com** (see [docs/DEPLOY-RENDER.md](docs/DEPLOY-RENDER.md))
-- Screenshots: [`screenshots/`](screenshots), including `12-admin-dashboard.png` for the admin portal
+- Screenshots: [`screenshots/`](screenshots), including the admin portal (`12`-`14`) and the doctor's model page (`16`)
 - Deployed on Render with the database on MongoDB Atlas: one Node service that also serves the React build.
 
 ## What it does
