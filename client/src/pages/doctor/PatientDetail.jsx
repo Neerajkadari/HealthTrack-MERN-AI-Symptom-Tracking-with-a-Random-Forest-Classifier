@@ -26,6 +26,7 @@ export default function PatientDetail() {
   const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState('');
+  const [ranAt, setRanAt] = useState(null);
 
   // Load the record, its entries and the trend in parallel.
   useEffect(() => {
@@ -65,6 +66,7 @@ export default function PatientDetail() {
         ...current,
         recentAssessments: [response.assessment, ...current.recentAssessments].slice(0, 3),
       }));
+      setRanAt(new Date().toISOString());
     } catch (apiError) {
       setRunError(apiError.message);
     } finally {
@@ -119,6 +121,12 @@ export default function PatientDetail() {
       </Card>
 
       {runError && <Alert tone="warning" title="The model could not run">{runError}</Alert>}
+      {ranAt && !runError && (
+        <Alert tone="success" title="Analysis saved">
+          A new result was saved at {formatDateTime(ranAt)}. The same entries give the same pattern, so a re-run can
+          look identical.
+        </Alert>
+      )}
 
       <div className="stat-grid">
         <StatCard label="Entries" value={summary.totalEntries} hint={`${summary.entriesLast7Days} in the last 7 days`} />

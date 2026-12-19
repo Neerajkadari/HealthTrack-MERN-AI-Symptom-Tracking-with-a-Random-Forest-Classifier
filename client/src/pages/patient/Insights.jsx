@@ -29,6 +29,9 @@ export default function Insights() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const [runError, setRunError] = useState('');
+  // The model is deterministic over the same entries, so a second run can return
+  // the same pattern. Without this, the button looks like it did nothing.
+  const [ranAt, setRanAt] = useState(null);
 
   // Load the counts, the model facts and the saved results together, so the page
   // waits once rather than six times.
@@ -70,6 +73,7 @@ export default function Insights() {
       const response = await endpoints.runAssessment({});
       // Newest first, and keep the list short.
       setAssessments((current) => [response.assessment, ...current].slice(0, 10));
+      setRanAt(new Date().toISOString());
     } catch (apiError) {
       setRunError(apiError.message);
     } finally {
@@ -180,6 +184,13 @@ export default function Insights() {
       </div>
 
       {runError && <Alert tone="warning" title="The model could not run">{runError}</Alert>}
+
+      {ranAt && !runError && (
+        <Alert tone="success" title="Analysis updated">
+          A new result was saved at {formatDateTime(ranAt)}. The model is deterministic: the same entries give the same
+          pattern, so a second run can look identical.
+        </Alert>
+      )}
 
       {latest ? (
         <Card title="Latest result" subtitle={`Saved ${formatDateTime(latest.createdAt)} · model ${latest.modelVersion}`}>
