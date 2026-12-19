@@ -40,14 +40,19 @@ describe('admin overview', () => {
     const response = await request(app).get('/api/admin/overview').set(auth(admin.token));
 
     assert.equal(response.status, 200);
-    assert.equal(response.body.totals.patients, 1);
-    assert.equal(response.body.totals.doctors, 1);
-    assert.equal(response.body.totals.admins, 1);
-    assert.equal(response.body.patients[0].email, 'test.patient@example.com');
-    assert.equal(response.body.patients[0].totalEntries, 0);
-    assert.equal(response.body.doctors[0].email, 'doctor@example.com');
-    // The admin list must never leak a password hash.
-    assert.equal(response.body.admins[0].passwordHash, undefined);
+    // Counts only, as the original admin dashboard had them.
+    assert.equal(response.body.patients.total, 1);
+    assert.equal(response.body.patients.active, 1);
+    assert.equal(response.body.doctors.total, 1);
+    assert.equal(response.body.admins.total, 1);
+    assert.ok(Array.isArray(response.body.recent_activity));
+
+    // The account lists live on the accounts route, and never leak a hash.
+    const accounts = await request(app).get('/api/admin/accounts?role=patient').set(auth(admin.token));
+    assert.equal(accounts.body.items[0].email, 'test.patient@example.com');
+    assert.equal(accounts.body.items[0].passwordHash, undefined);
+    const doctors = await request(app).get('/api/admin/accounts?role=doctor').set(auth(admin.token));
+    assert.equal(doctors.body.items[0].email, 'doctor@example.com');
   });
 
   test('is closed to patients and doctors', async () => {
@@ -72,7 +77,7 @@ describe('creating a doctor', () => {
       .send({ role: 'doctor', fullName: 'Dr. Ravi Menon', email: 'ravi@example.com', password: 'Doctor1234' });
 
     assert.equal(created.status, 201);
-    assert.equal(created.body.user.role, 'doctor');
+    assert.equal(created.body.account.role, 'doctor');
 
     const login = await request(app).post('/api/auth/login').send({ email: 'ravi@example.com', password: 'Doctor1234' });
     assert.equal(login.status, 200);

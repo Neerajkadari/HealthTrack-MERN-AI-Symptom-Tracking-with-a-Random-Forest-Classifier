@@ -83,8 +83,8 @@ describe('analytics routes', () => {
 
     const response = await request(app).get('/api/patients/me/analytics/summary').set(auth(token));
     assert.equal(response.status, 200);
-    assert.equal(response.body.totalEntries, 1);
-    assert.equal(response.body.latestSeverity, 6);
+    assert.equal(response.body.total_entries, 1);
+    assert.equal(response.body.latest_severity, 6);
   });
 
   test('the trend route returns points oldest first', async () => {

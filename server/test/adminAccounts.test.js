@@ -53,7 +53,7 @@ describe('creating staff accounts', () => {
       .send({ role: 'admin', fullName: 'Second Admin', email: 'second.admin@example.com', password: 'Admin1234' });
 
     assert.equal(created.status, 201);
-    assert.equal(created.body.user.role, 'admin');
+    assert.equal(created.body.account.role, 'admin');
 
     const login = await request(app).post('/api/auth/login').send({ email: 'second.admin@example.com', password: 'Admin1234' });
     assert.equal(login.status, 200);
@@ -80,7 +80,7 @@ describe('updating accounts', () => {
       .send({ fullName: 'Renamed Patient' });
 
     assert.equal(renamed.status, 200);
-    assert.equal(renamed.body.user.fullName, 'Renamed Patient');
+    assert.equal(renamed.body.account.full_name, 'Renamed Patient');
   });
 
   test('the last active admin cannot be deactivated by another admin', async () => {
@@ -109,10 +109,10 @@ describe('updating accounts', () => {
     const moved = await request(app)
       .post(`/api/admin/accounts/doctor/${doctor.user.id}/role`)
       .set(auth(admin.token))
-      .send({ newRole: 'admin' });
+      .send({ new_role: 'admin' });
 
     assert.equal(moved.status, 200);
-    assert.equal(moved.body.user.role, 'admin');
+    assert.equal(moved.body.account.role, 'admin');
 
     const events = await AuditLog.find({ action: 'admin.change_role' });
     assert.equal(events.length, 1);
@@ -135,7 +135,7 @@ describe('the audit log', () => {
     assert.ok(page.body.items.some((row) => row.action === 'patient.register'));
     assert.ok(page.body.items.some((row) => row.action === 'auth.login'));
     // The actor's name is resolved for the page.
-    assert.equal(page.body.items[0].actorName, 'Test Admin');
+    assert.equal(page.body.items[0].actor_name, 'Test Admin');
     assert.equal(patient.user.role, 'patient');
   });
 
@@ -144,12 +144,12 @@ describe('the audit log', () => {
     await request(app).post('/api/auth/login').send({ email: 'nobody@example.com', password: 'WrongPassword1' });
 
     const admin = await createAdmin(app, { email: 'second@example.com' });
-    const failures = await request(app).get('/api/admin/audit?actorRole=anonymous').set(auth(admin.token));
+    const failures = await request(app).get('/api/admin/audit?actor_role=anonymous').set(auth(admin.token));
     assert.equal(failures.status, 200);
     assert.ok(failures.body.items.some((row) => row.action === 'auth.login_failed'));
 
-    const adminOnly = await request(app).get('/api/admin/audit?actorRole=admin').set(auth(admin.token));
-    assert.ok(adminOnly.body.items.every((row) => row.actorRole === 'admin'));
+    const adminOnly = await request(app).get('/api/admin/audit?actor_role=admin').set(auth(admin.token));
+    assert.ok(adminOnly.body.items.every((row) => row.actor_role === 'admin'));
   });
 
   test('a doctor opening a patient record is audited', async () => {

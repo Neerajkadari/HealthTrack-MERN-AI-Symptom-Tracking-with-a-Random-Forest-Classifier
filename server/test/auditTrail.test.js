@@ -47,13 +47,13 @@ describe('a patient action and its audit row', () => {
     const response = await request(app)
       .patch('/api/patients/me')
       .set(auth(patient.token))
-      .send({ fullName: 'Renamed Patient', phone: '+91 90000 00000' });
+      .send({ full_name: 'Renamed Patient', phone: '+91 90000 00000' });
     assert.equal(response.status, 200);
 
     const rows = await rowsFor('patient.profile_update');
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].actorRole, 'patient');
-    assert.equal(rows[0].targetId, patient.patientId);
+    assert.equal(rows[0].actor_role, 'patient');
+    assert.equal(rows[0].target_id, patient.patientId);
     // The field names, never the values.
     assert.match(rows[0].detail, /fullName/);
     assert.match(rows[0].detail, /phone/);
@@ -62,7 +62,7 @@ describe('a patient action and its audit row', () => {
 
   test('logging a symptom is recorded, and a repeated submission is not', async () => {
     const patient = await registerPatient(app);
-    const body = { description: 'Headache', severity: 6, clientRequestId: 'audit-1' };
+    const body = { description: 'Headache', severity: 6, client_request_id: 'audit-1' };
 
     const first = await request(app).post('/api/patients/me/symptoms').set(auth(patient.token)).send(body);
     assert.equal(first.status, 201);
@@ -72,8 +72,8 @@ describe('a patient action and its audit row', () => {
 
     const rows = await rowsFor('patient.symptom_create');
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].targetType, 'symptom');
-    assert.equal(rows[0].targetId, first.body.entry.id);
+    assert.equal(rows[0].target_type, 'symptom');
+    assert.equal(rows[0].target_id, first.body.id);
     // Severity, not the patient's words.
     assert.match(rows[0].detail, /severity 6/);
     assert.doesNotMatch(rows[0].detail, /Headache/);
@@ -91,15 +91,15 @@ describe('a patient action and its audit row', () => {
 
     const rows = await rowsFor('patient.assessment_manual');
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].actorRole, 'patient');
-    assert.equal(rows[0].targetId, patient.patientId);
+    assert.equal(rows[0].actor_role, 'patient');
+    assert.equal(rows[0].target_id, patient.patientId);
   });
 });
 
 describe('the audit filters', () => {
   test('one group of prefixes matches every action in it', async () => {
     const patient = await registerPatient(app);
-    await request(app).patch('/api/patients/me').set(auth(patient.token)).send({ fullName: 'Grouped Filter' });
+    await request(app).patch('/api/patients/me').set(auth(patient.token)).send({ full_name: 'Grouped Filter' });
     await request(app).post('/api/patients/me/symptoms').set(auth(patient.token)).send({ description: 'Cough', severity: 3 });
 
     // "Patient account" is two different action names, which is why the filter

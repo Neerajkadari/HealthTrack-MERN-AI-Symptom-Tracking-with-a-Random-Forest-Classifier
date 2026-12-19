@@ -18,7 +18,7 @@ const User = require('../models/User');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { asyncHandler } = require('../lib/asyncHandler');
 const { notFound, forbidden } = require('../lib/errors');
-const { assessmentToPublic } = require('../services/patientData');
+const shape = require('../shape');
 
 const router = express.Router();
 
@@ -42,13 +42,9 @@ router.get(
     }
 
     const patient = await User.findById(assessment.patient).select('fullName patientCode');
-    res.json({
-      assessment: {
-        ...assessmentToPublic(assessment),
-        patientCode: patient?.patientCode || null,
-        patientName: patient?.fullName || null,
-      },
-    });
+    const out = shape.assessmentOut(assessment, patient?.patientCode || null, assessment.disclaimer);
+    out.patient_name = patient?.fullName || null;
+    res.json(out);
   })
 );
 

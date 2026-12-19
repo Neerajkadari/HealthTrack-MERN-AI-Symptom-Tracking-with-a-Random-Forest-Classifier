@@ -4,6 +4,8 @@ Patient symptom tracking that clinicians can follow. Patients log how they feel;
 
 This is a **MERN rebuild** of an earlier HealthTrack that used FastAPI, SQLAlchemy, SQLite and a scikit-learn model in Python. Same product, different stack: **MongoDB, Express, React, Node**.
 
+The front end is that original project's React + TypeScript app, ported whole: the same pages, components, layout, labels and flows, with its API layer rewired to this Express API. What changed on the client is small and deliberate: the router is `BrowserRouter` rather than a hash router, and the pages that call the model show a confirmation when a run finishes. Everything the pages read is served in the field names the original API used, so the port needed no redesign.
+
 - Live URL: **https://healthtrack-mern.onrender.com** (see [docs/DEPLOY-RENDER.md](docs/DEPLOY-RENDER.md))
 - Screenshots: [`screenshots/`](screenshots), including the admin portal (`12`-`14`), the doctor's model page (`16`), the empty-state dashboard (`17`), the clinic on a phone (`18`) and the two API documentation pages (`19`, `20`)
 - API documentation is part of the app: **https://healthtrack-mern.onrender.com/docs** (Swagger UI, every route can be tried from the page) and **/redoc** (the same specification as one readable document). The specification lives in `server/src/docs/openapi.json`, beside the routes it describes, and a test fails if the two ever disagree.
@@ -35,7 +37,7 @@ Rules the app enforces:
 |---|---|---|
 | Database | MongoDB + Mongoose | Documents fit a symptom entry; schemas still validate every field. |
 | API | Node + Express | REST routes, JWT auth, role middleware, one error shape. |
-| Front end | React + React Router (Vite) | Two role-based portals in one app, protected routes, no page reloads. |
+| Front end | React + TypeScript + React Router (Vite) | The original project's client, ported whole: three role-based portals, protected routes, no page reloads. |
 | Model | Random Forest in plain JavaScript | No Python in a MERN app. 280 trees, same public dataset, 97.6% on the held-aside test rows. |
 | Hosting | Render + MongoDB Atlas | One URL for the app, a free M0 cluster for the data, no card needed. |
 
@@ -117,15 +119,18 @@ healthtrack-mern/
 │   │   ├── middleware/         auth, errors, rate limit
 │   │   ├── lib/                errors, validation, async wrapper
 │   │   └── ml/                 forest.js, model.js, safety.js, train.js, data/
-│   ├── test/                   70 API and model tests (node:test + real MongoDB)
+│   ├── test/                   79 API, model and response-shape tests (node:test + real MongoDB)
 │   │   └── e2e-server.js       the server the browser tests drive, with an in-memory database
-├── client/                     React app (Vite)
+├── client/                     React + TypeScript app (Vite), ported from the original
 │   └── src/
 │       ├── pages/patient/      dashboard, record, history, insights, profile
-│       ├── pages/doctor/       overview, patients, patient detail
-│       ├── components/         UI kit, layout, SVG trend chart
-│       ├── api.js              one fetch wrapper, one error type
-│       └── auth.jsx            session context
+│       ├── pages/doctor/       overview, patients, patient detail, model
+│       ├── pages/admin/        overview, accounts, audit
+│       ├── components/         UI kit, charts (recharts), shared cards
+│       ├── layouts/            the patient, doctor and admin shells
+│       ├── api.ts              one fetch wrapper, one error type
+│       ├── auth.tsx            session context
+│       └── test/               component tests (Vitest + Testing Library)
 ├── e2e/
 │   └── specs/                  browser tests: sign-in per role, symptom, review, admin, docs, phone
 ├── docs/                       architecture, data model, API, ML, interview guide, deploy

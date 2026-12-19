@@ -32,7 +32,7 @@ Take "a patient saves a symptom":
 - **`ml/model.js`** adds the application view of the model: vocabulary, name-to-vector mapping, ranking, and the disclaimer text.
 - **`services/`** holds the logic that needs both the database and the model (assessments) or neither (analytics arithmetic).
 - **`routes/`** validate input, check roles, call one service, and shape the response. No business logic lives in a route.
-- **`client/src/api.js`** is the only place that calls `fetch`, so auth headers, error shapes and session expiry are handled once.
+- **`client/src/api.ts`** is the only place that calls `fetch`, so auth headers, error shapes and session expiry are handled once.
 - **`routes/docs.js`** serves `/docs`, `/redoc` and `/openapi.json` from the app itself. The specification is a file beside the routes, and a test compares it with the router stack in both directions, so a new route cannot ship undocumented.
 - **`server/test/e2e-server.js`** is the browser tests' server: the real app in production mode, on a throwaway in-memory database with the demo accounts seeded. It is a test harness, not a second way to run the product.
 

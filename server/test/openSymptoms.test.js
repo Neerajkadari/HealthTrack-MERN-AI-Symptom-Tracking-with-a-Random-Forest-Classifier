@@ -58,6 +58,6 @@ describe('the open symptom API', () => {
     const again = await request(app).get('/api/patients/HT-P-REVIEWER-2/symptoms');
     assert.equal(again.status, 200);
     assert.equal(again.body.total, 1);
-    assert.equal(again.body.entries[0].description, 'Fever');
+    assert.equal(again.body.items[0].description, 'Fever');
   });
 });

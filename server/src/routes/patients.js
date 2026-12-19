@@ -27,6 +27,7 @@ const { checkRedFlags } = require('../ml/safety');
 const { runAssessment, runAutoAssessment } = require('../services/assessmentService');
 const data = require('../services/patientData');
 const audit = require('../services/audit');
+const shape = require('../shape');
 const v = require('../lib/validate');
 
 const router = express.Router();
@@ -41,12 +42,7 @@ router.use('/me', authenticate, requireRole('patient'));
 router.get(
   '/me',
   asyncHandler(async (req, res) => {
-    res.json({
-      profile: {
-        ...req.user.toPublic(),
-        age: req.user.age(),
-      },
-    });
+    res.json(shape.profileOut(req.user));
   })
 );
 
@@ -57,9 +53,15 @@ router.patch(
     const body = req.body || {};
     const updates = {};
 
+    // The client sends the field names the original API used (full_name,
+    // date_of_birth); the camelCase spellings are accepted too, so a hand-written
+    // curl from the README keeps working.
+    const fullName = body.full_name !== undefined ? body.full_name : body.fullName;
+    const dateOfBirth = body.date_of_birth !== undefined ? body.date_of_birth : body.dateOfBirth;
+
     // Only the fields present in the body are changed.
-    if (body.fullName !== undefined) {
-      updates.fullName = v.requiredString(body.fullName, 'fullName', { min: 2, max: 120, label: 'Full name' });
+    if (fullName !== undefined) {
+      updates.fullName = v.requiredString(fullName, 'full_name', { min: 2, max: 120, label: 'Full name' });
     }
     if (body.phone !== undefined) {
       const phone = v.optionalString(body.phone, 'phone', { max: 30, label: 'Phone' });
@@ -71,8 +73,8 @@ router.patch(
     if (body.gender !== undefined) {
       updates.gender = v.oneOf(body.gender, 'gender', ['female', 'male', 'non-binary', 'prefer_not_to_say'], 'Gender');
     }
-    if (body.dateOfBirth !== undefined) {
-      updates.dateOfBirth = v.requiredPastDate(body.dateOfBirth, 'dateOfBirth');
+    if (dateOfBirth !== undefined) {
+      updates.dateOfBirth = v.requiredPastDate(dateOfBirth, 'date_of_birth');
     }
 
     // An empty PATCH is a mistake worth reporting, not a silent no-op.
@@ -95,7 +97,7 @@ router.patch(
       detail: `fields: ${Object.keys(updates).sort().join(', ')}`,
     });
 
-    res.json({ profile: { ...req.user.toPublic(), age: req.user.age() } });
+    res.json(shape.profileOut(req.user));
   })
 );
 
@@ -117,7 +119,11 @@ router.post(
     const severity = v.requiredInteger(body.severity, 'severity', { min: 1, max: 10, label: 'Severity' });
     const duration = v.optionalString(body.duration, 'duration', { max: 100, label: 'Duration' });
     const notes = v.optionalString(body.notes, 'notes', { max: 2000, label: 'Notes' });
-    const clientRequestId = v.optionalString(body.clientRequestId, 'clientRequestId', { max: 64 });
+    const clientRequestId = v.optionalString(
+      body.client_request_id !== undefined ? body.client_request_id : body.clientRequestId,
+      'client_request_id',
+      { max: 64 }
+    );
 
     // The red-flag rules read the patient's own words, never the severity score.
     const safetyFlags = checkRedFlags(`${description} ${notes || ''}`);
@@ -127,7 +133,7 @@ router.post(
     if (clientRequestId) {
       const existing = await SymptomLog.findOne({ patient: req.user._id, clientRequestId });
       if (existing) {
-        return res.status(200).json({ entry: existing.toPublic(), duplicate: true });
+        return res.status(200).json(shape.symptomOut(existing, req.user.patientCode));
       }
     }
 
@@ -147,7 +153,7 @@ router.post(
     } catch (error) {
       if (error.code === 11000 && clientRequestId) {
         const winner = await SymptomLog.findOne({ patient: req.user._id, clientRequestId });
-        if (winner) return res.status(200).json({ entry: winner.toPublic(), duplicate: true });
+        if (winner) return res.status(200).json(shape.symptomOut(winner, req.user.patientCode));
       }
       throw error;
     }
@@ -166,10 +172,7 @@ router.post(
     // 4. A best-effort analysis, so the patient sees an insight immediately.
     const assessment = await runAutoAssessment(req.user, entry);
 
-    return res.status(201).json({
-      entry: entry.toPublic(),
-      assessment: assessment ? data.assessmentToPublic(assessment) : null,
-    });
+    return res.status(201).json(shape.symptomOut(entry, req.user.patientCode));
   })
 );
 
@@ -179,12 +182,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const { limit, offset } = data.pagination(req.query, { defaultLimit: 20, maxLimit: 100 });
     const { entries, total } = await data.loadLogPage(req.user._id, { limit, offset });
-    res.json({
-      entries: entries.map((entry) => entry.toPublic()),
-      total,
-      limit,
-      offset,
-    });
+    res.json(shape.symptomPage(entries, total, limit, offset, req.user.patientCode));
   })
 );
 
@@ -197,7 +195,7 @@ router.get(
     // someone else's record exists.
     const entry = await SymptomLog.findOne({ _id: req.params.id, patient: req.user._id });
     if (!entry) throw notFound('That entry does not exist.');
-    res.json({ entry: entry.toPublic() });
+    res.json(shape.symptomOut(entry, req.user.patientCode));
   })
 );
 
@@ -206,7 +204,8 @@ router.get(
   '/me/analytics/:section',
   asyncHandler(async (req, res) => {
     const logs = await data.loadLogsForAnalytics(req.user._id);
-    res.json(data.resolveSection(logs, req.params.section));
+    const section = req.params.section;
+    res.json(shape.analytics(section, data.resolveSection(logs, section)));
   })
 );
 
@@ -231,7 +230,7 @@ router.post(
       targetId: req.user.patientCode,
       detail: symptoms && symptoms.length ? `${symptoms.length} named symptoms` : 'last 14 days of entries',
     });
-    res.status(201).json({ assessment: data.assessmentToPublic(assessment) });
+    res.status(201).json(shape.assessmentOut(assessment, req.user.patientCode, assessment.disclaimer));
   })
 );
 
@@ -241,7 +240,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const limit = v.queryInteger(req.query.limit, 10, { min: 1, max: 50 });
     const assessments = await data.loadAssessments(req.user._id, limit);
-    res.json({ assessments: assessments.map((item) => data.assessmentToPublic(item)) });
+    res.json(assessments.map((item) => shape.assessmentOut(item, req.user.patientCode, item.disclaimer)));
   })
 );
 

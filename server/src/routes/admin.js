@@ -33,6 +33,7 @@ const { authenticate, requireRole } = require('../middleware/auth');
 const { asyncHandler } = require('../lib/asyncHandler');
 const { badRequest, notFound, conflict } = require('../lib/errors');
 const audit = require('../services/audit');
+const shape = require('../shape');
 const v = require('../lib/validate');
 
 const router = express.Router();
@@ -83,50 +84,28 @@ router.get(
       AuditLog.countDocuments({}),
     ]);
 
-    // One aggregation gives every patient's entry count and last activity, which
-    // avoids a query per patient on the dashboard.
-    const perPatient = await SymptomLog.aggregate([
-      { $sort: { createdAt: -1 } },
-      {
-        $group: {
-          _id: '$patient',
-          totalEntries: { $sum: 1 },
-          lastEntryAt: { $first: '$createdAt' },
-        },
-      },
-    ]);
-    const statsById = new Map(perPatient.map((row) => [row._id.toString(), row]));
-
-    const patientRows = patients.map((patient) => {
-      const stat = statsById.get(patient._id.toString());
-      return {
-        ...accountOut(patient),
-        totalEntries: stat?.totalEntries || 0,
-        lastEntryAt: stat?.lastEntryAt ? stat.lastEntryAt.toISOString() : null,
-      };
-    });
-
     // The newest audit rows, so the dashboard shows what has been happening.
     const recent = await AuditLog.find({}).sort({ createdAt: -1 }).limit(8);
     const names = await audit.namesFor(recent);
 
     res.json({
-      totals: {
-        patients: patients.length,
-        activePatients: patients.filter((patient) => patient.isActive).length,
-        inactivePatients: patients.filter((patient) => !patient.isActive).length,
-        doctors: doctors.length,
-        activeDoctors: doctors.filter((doctor) => doctor.isActive).length,
-        admins: admins.length,
-        activeAdmins: admins.filter((admin) => admin.isActive).length,
-        entries,
-        assessments,
-        auditEvents,
+      patients: {
+        total: patients.length,
+        active: patients.filter((patient) => patient.isActive).length,
+        inactive: patients.filter((patient) => !patient.isActive).length,
       },
-      patients: patientRows,
-      doctors: doctors.map(accountOut),
-      admins: admins.map(accountOut),
-      recentActivity: recent.map((row) => row.toPublic(names.get(row.actorId ? row.actorId.toString() : ''))),
+      doctors: {
+        total: doctors.length,
+        active: doctors.filter((doctor) => doctor.isActive).length,
+      },
+      admins: {
+        total: admins.length,
+        active: admins.filter((admin) => admin.isActive).length,
+      },
+      symptom_entries: entries,
+      assessments,
+      audit_events: auditEvents,
+      recent_activity: recent.map((row) => shape.auditOut(row, names.get(row.actorId ? row.actorId.toString() : ''))),
     });
   })
 );
@@ -143,7 +122,7 @@ router.get(
     const role = ALL_ROLES.includes(req.query.role) ? req.query.role : 'patient';
     const search = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const page = Math.max(Number(req.query.page) || 1, 1);
-    const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 10, 1), 50);
+    const pageSize = Math.min(Math.max(Number(req.query.page_size || req.query.pageSize) || 10, 1), 50);
 
     // Search is escaped so a typed ".*" cannot become a wildcard query.
     const filter = { role };
@@ -157,13 +136,7 @@ router.get(
       User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * pageSize).limit(pageSize),
     ]);
 
-    res.json({
-      items: rows.map(accountOut),
-      total,
-      page,
-      pageSize,
-      pages: Math.max(1, Math.ceil(total / pageSize)),
-    });
+    res.json(shape.page(rows.map(shape.accountOut), total, page, pageSize));
   })
 );
 
@@ -177,7 +150,12 @@ router.post(
     const body = req.body || {};
 
     const role = v.oneOf(body.role, 'role', STAFF_ROLES, 'Role');
-    const fullName = v.requiredString(body.fullName, 'fullName', { min: 2, max: 120, label: 'Full name' });
+    // The client sends full_name; fullName is accepted for hand-written calls.
+    const fullName = v.requiredString(
+      body.full_name !== undefined ? body.full_name : body.fullName,
+      'full_name',
+      { min: 2, max: 120, label: 'Full name' }
+    );
     const email = v.requiredEmail(body.email);
     const password = v.requiredPassword(body.password);
 
@@ -201,7 +179,10 @@ router.post(
       detail: email,
     });
 
-    res.status(201).json({ message: `${role === 'admin' ? 'Admin' : 'Doctor'} account created.`, user: created.toPublic() });
+    res.status(201).json({
+      message: `${role === 'admin' ? 'Admin' : 'Doctor'} account created.`,
+      account: shape.accountOut(created),
+    });
   })
 );
 
@@ -222,20 +203,23 @@ router.patch(
     const body = req.body || {};
     const changes = {};
 
-    if (body.fullName !== undefined) {
-      changes.fullName = v.requiredString(body.fullName, 'fullName', { min: 2, max: 120, label: 'Full name' });
+    const requestedName = body.full_name !== undefined ? body.full_name : body.fullName;
+    const requestedActive = body.is_active !== undefined ? body.is_active : body.isActive;
+
+    if (requestedName !== undefined) {
+      changes.fullName = v.requiredString(requestedName, 'full_name', { min: 2, max: 120, label: 'Full name' });
     }
-    if (body.isActive !== undefined) {
-      if (typeof body.isActive !== 'boolean') {
-        throw badRequest('isActive must be true or false.', { isActive: 'Send true or false.' });
+    if (requestedActive !== undefined) {
+      if (typeof requestedActive !== 'boolean') {
+        throw badRequest('is_active must be true or false.', { is_active: 'Send true or false.' });
       }
       // The two lock-out rules: not yourself, and never the last active admin.
-      if (body.isActive === false && role === 'admin' && (target._id.equals(req.user._id) || (await activeAdminCount()) <= 1)) {
+      if (requestedActive === false && role === 'admin' && (target._id.equals(req.user._id) || (await activeAdminCount()) <= 1)) {
         throw badRequest('You cannot deactivate your own account or the last active administrator.', {
           isActive: 'Ask another admin, or use the database.',
         });
       }
-      changes.isActive = body.isActive;
+      changes.isActive = requestedActive;
     }
 
     if (Object.keys(changes).length === 0) {
@@ -259,14 +243,14 @@ router.patch(
       detail: Object.keys(changes).sort().join(', '),
     });
 
-    res.json({ message: 'Account updated.', user: target.toPublic() });
+    res.json({ message: 'Account updated.', account: shape.accountOut(target) });
   })
 );
 
 /**
  * POST /api/admin/accounts/:role/:id/role
  * Move a staff account between doctor and admin. Patient accounts stay patients.
- * Body: { newRole: "doctor" | "admin" }
+ * Body: { new_role: "doctor" | "admin" } (newRole is accepted too)
  */
 router.post(
   '/accounts/:role/:id/role',
@@ -275,12 +259,13 @@ router.post(
     if (!STAFF_ROLES.includes(role)) {
       throw badRequest('Only doctor and admin accounts can change role. Patient accounts stay patients.');
     }
-    const newRole = v.oneOf(req.body?.newRole, 'newRole', STAFF_ROLES, 'New role');
+    const requestedRole = req.body?.new_role !== undefined ? req.body.new_role : req.body?.newRole;
+    const newRole = v.oneOf(requestedRole, 'new_role', STAFF_ROLES, 'New role');
 
     const target = await User.findOne({ _id: id, role });
     if (!target) throw notFound('Account not found.');
     if (newRole === role) {
-      return res.json({ message: 'Role unchanged.', user: target.toPublic() });
+      return res.json({ message: 'Role unchanged.', account: shape.accountOut(target) });
     }
 
     // Demoting yourself, or the last admin, would leave nobody in charge.
@@ -300,7 +285,7 @@ router.post(
       detail: `${role} -> ${newRole}`,
     });
 
-    res.json({ message: `Account is now a ${newRole}.`, user: target.toPublic() });
+    res.json({ message: `Account is now a ${newRole}.`, account: shape.accountOut(target) });
   })
 );
 
@@ -311,7 +296,8 @@ router.post(
 router.get(
   '/audit',
   asyncHandler(async (req, res) => {
-    const actorRole = ['patient', 'doctor', 'admin', 'anonymous'].includes(req.query.actorRole) ? req.query.actorRole : null;
+    const requestedRole = req.query.actor_role || req.query.actorRole;
+    const actorRole = ['patient', 'doctor', 'admin', 'anonymous'].includes(requestedRole) ? requestedRole : null;
     // `action` is a prefix, or a comma-separated list of prefixes. The list is what
     // lets the audit page offer the original's grouped filter (Patient account
     // covers two different action names, for example).
@@ -322,7 +308,7 @@ router.get(
       .filter(Boolean)
       .slice(0, 10);
     const page = Math.max(Number(req.query.page) || 1, 1);
-    const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 20, 1), 100);
+    const pageSize = Math.min(Math.max(Number(req.query.page_size || req.query.pageSize) || 20, 1), 100);
 
     const filter = {};
     if (actorRole) filter.actorRole = actorRole;
@@ -340,13 +326,14 @@ router.get(
     ]);
     const names = await audit.namesFor(rows);
 
-    res.json({
-      items: rows.map((row) => row.toPublic(names.get(row.actorId ? row.actorId.toString() : ''))),
-      total,
-      page,
-      pageSize,
-      pages: Math.max(1, Math.ceil(total / pageSize)),
-    });
+    res.json(
+      shape.page(
+        rows.map((row) => shape.auditOut(row, names.get(row.actorId ? row.actorId.toString() : ''))),
+        total,
+        page,
+        pageSize
+      )
+    );
   })
 );
 

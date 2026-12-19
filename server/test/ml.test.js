@@ -83,9 +83,9 @@ describe('the assessment API', () => {
       .send({ symptoms: ['Itching', 'Skin Rash', 'Nodal Skin Eruptions'] });
 
     assert.equal(response.status, 201);
-    assert.ok(response.body.assessment.predictedCondition);
-    assert.ok(response.body.assessment.modelScore > 0);
-    assert.match(response.body.assessment.disclaimer, /not a diagnosis/i);
+    assert.ok(response.body.predicted_condition);
+    assert.ok(response.body.model_score > 0);
+    assert.match(response.body.disclaimer, /not a diagnosis/i);
   });
 
   test('an automatic assessment runs when a saved entry matches the vocabulary', async () => {
@@ -96,8 +96,13 @@ describe('the assessment API', () => {
       .send({ description: 'Itching and skin rash', severity: 4 });
 
     assert.equal(response.status, 201);
-    assert.ok(response.body.assessment, 'an assessment should have been produced');
-    assert.ok(response.body.assessment.inputSymptoms.includes('Itching'));
+
+    // The entry itself comes back; the automatic assessment it triggered is on
+    // the assessments list, which is where the pages read it from.
+    const list = await request(app).get('/api/patients/me/assessments').set(auth(token));
+    assert.equal(list.status, 200);
+    assert.ok(list.body.length >= 1, 'an assessment should have been produced');
+    assert.ok(list.body[0].input_symptoms.includes('Itching'));
   });
 
   test('refuses a symptom name the model does not know', async () => {
@@ -121,7 +126,10 @@ describe('the assessment API', () => {
     const { token } = await registerPatient(app);
     const response = await request(app).get('/api/ml/info').set(auth(token));
     assert.equal(response.status, 200);
-    assert.equal(response.body.model.symptomCount, 132);
-    assert.ok(response.body.model.limitations.length >= 4);
+    assert.equal(response.body.symptoms.length, 132);
+    assert.ok(response.body.limitations.length >= 4);
+    assert.match(response.body.algorithm, /Random Forest/);
+    assert.equal(response.body.condition_count, 41);
+    assert.equal(response.body.bundled_test_accuracy > 0.9, true);
   });
 });

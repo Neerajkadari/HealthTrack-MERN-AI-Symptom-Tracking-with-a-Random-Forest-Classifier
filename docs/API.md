@@ -44,41 +44,55 @@ Every error has the same shape:
 
 | Method | Path | Who | Body / notes |
 |---|---|---|---|
-| POST | `/api/auth/register` | anyone | `{fullName, email, password, confirmPassword, dateOfBirth, gender?, phone?}` → 201 `{token, user}` |
-| POST | `/api/auth/login` | anyone | `{email, password}` → `{token, user}`; 10 attempts per 15 min per IP+email |
-| GET | `/api/auth/me` | signed in | `{user}` |
-| POST | `/api/auth/logout` | signed in | acknowledges; the client discards the token |
+| POST | `/api/auth/register` | anyone | `{full_name, email, password, confirm_password, date_of_birth, gender?, phone?}` → 201 `{message, patient_id, full_name, email}` |
+| POST | `/api/auth/login` | anyone | `{email, password}` → `{access_token, token_type, expires_in, user}`; 10 attempts per 15 min per IP+email |
+| GET | `/api/auth/me` | signed in | the user object |
+| POST | `/api/auth/logout` | signed in | acknowledges; the token is revoked on the server |
 
-`user` is `{id, role, fullName, email, patientCode, dateOfBirth, gender, phone, isActive, isDemo, createdAt}`. The password hash is never returned.
+The field names are the ones the ported client reads: it is the original project's React app, which expects the FastAPI backend's shapes.
+
+`user` is `{id, role, full_name, email, patient_id}`. The password hash is never returned.
+
+Failures carry the message twice and the field hints once: `{error: {message, code, fields?}, detail: "the same message", errors: [{field, message}]}`.
 
 ## Patient (`role: patient`)
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/patients/me` | `{profile}` including computed `age` |
-| PATCH | `/api/patients/me` | any of `fullName`, `phone`, `gender`, `dateOfBirth` |
-| POST | `/api/patients/me/symptoms` | `{description, severity, duration?, notes?, clientRequestId?}` → 201 `{entry, assessment}`; 200 `{entry, duplicate: true}` when that `clientRequestId` was already saved |
-| GET | `/api/patients/me/symptoms?limit&offset` | `{entries, total, limit, offset}`, newest first |
+| GET | `/api/patients/me` | the profile, including the computed `age` |
+| PATCH | `/api/patients/me` | any of `full_name`, `phone`, `gender`, `date_of_birth` |
+| POST | `/api/patients/me/symptoms` | `{description, severity, duration?, notes?, client_request_id?}` → 201 the saved entry; 200 the same entry when that `client_request_id` was already saved |
+| GET | `/api/patients/me/symptoms?limit&offset` | `{items, total, limit, offset}`, newest first |
 | GET | `/api/patients/me/symptoms/:id` | one entry, 404 if it is not theirs |
-| GET | `/api/patients/me/analytics/:section` | `summary`, `severity-trend`, `frequency`, `severity-distribution`, `patterns`, `insights` |
-| POST | `/api/patients/me/assessments` | `{symptoms?: string[]}`; omit `symptoms` to use the last 14 days of entries |
-| GET | `/api/patients/me/assessments?limit` | `{assessments}` |
+| GET | `/api/patients/me/analytics/:section` | `summary`, `severity-trend`, `frequency`, `severity-distribution`, `patterns` (patterns and insights together), `insights` |
+| POST | `/api/patients/me/assessments` | `{symptoms?: string[]}`; omit `symptoms` to use the last 14 days of entries → 201 one assessment |
+| GET | `/api/patients/me/assessments?limit` | a list of assessments, newest first |
 
-`symptom` in a response: `{id, description, severity, duration, notes, safetyFlags, createdAt}`.
+The same read routes answer by patient ID as well, because that is the path the client uses: `/api/patients/:patientCode/symptoms`, `/analytics/:section` and `/assessments`. A patient may only use their own code; a doctor may read any code; an admin may do neither.
 
-`assessment` in a response: `{id, createdAt, source, modelVersion, inputSymptoms, predictedCondition, modelScore, alternatives, safetyFlags, disclaimer}`.
+`profile`: `{patient_id, full_name, date_of_birth, age, gender, email, phone, created_at, is_active}`.
+
+`symptom`: `{id, patient_id, description, severity, duration, notes, created_at, safety_flags: [{code, label, message, matched_phrase}]}`.
+
+`assessment`: `{id, patient_id, created_at, source, model_version, input_symptoms, predicted_condition, model_score, alternatives: [{condition, score}], safety_flags, symptom_log_ids, disclaimer}`.
+
+`model_score` is the share of the 280 trees that voted for the predicted condition. It is a vote share, not a calibrated probability.
 
 ## Doctor (`role: doctor`)
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/doctor/overview` | `{totals, recentEntries}` |
-| GET | `/api/doctor/patients?q&flag&sort&page&pageSize` | directory; `flag=flagged`, `sort=recent\|severity\|name` |
-| GET | `/api/doctor/patients/:patientCode` | `{patient, summary, insights, recentAssessments}` |
+| GET | `/api/doctor/dashboard` | the clinic dashboard (also served at `/api/doctor/overview`) |
+| GET | `/api/doctor/patients?q&flag&status&sort&page&page_size` | directory; `flag=all\|high_severity\|rule_alert`, `status=all\|active\|inactive`, `sort=recent\|severity\|name\|entries\|registered` |
+| GET | `/api/doctor/patients/:patientCode` | `{profile, summary, history, severity_trend, frequency, severity_distribution, patterns, insights, assessments, safety_flags, disclaimer}` |
 | GET | `/api/doctor/patients/:patientCode/symptoms?limit&offset` | their entries |
 | GET | `/api/doctor/patients/:patientCode/analytics/:section` | same sections as the patient route |
 | POST | `/api/doctor/patients/:patientCode/assessments` | run the model for that patient |
 | GET | `/api/doctor/patients/:patientCode/assessments` | their previous results |
+
+The dashboard body: `{metrics, severity_distribution, symptom_frequency, daily_trend, recent_activity, review_queue, rule_alerts, notes}`. The metrics are `{total_patients, active_patients, total_symptom_entries, total_assessments, new_patients_7_days, new_patients_30_days, patients_with_high_severity, high_severity_entries, rule_alert_entries, entries_last_14_days, window_days, high_severity_threshold}`.
+
+A directory row: `{patient_id, full_name, age, gender, registered_at, is_active, total_entries, average_severity, last_entry_at, latest_severity, latest_description, high_severity_recent, rule_alert_recent}`.
 
 ## Admin (`role: admin`)
 
@@ -86,14 +100,14 @@ Account management only. These routes never return symptom text or model output;
 
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
-| GET | `/api/admin/overview` | — | `{totals, patients, doctors, admins, recentActivity}`; each patient carries `totalEntries` and `lastEntryAt`, `recentActivity` is the newest 8 audit events |
-| GET | `/api/admin/accounts` | `role=patient\|doctor\|admin`, `q`, `page`, `pageSize` | `{items, total, page, pageSize, pages}` |
-| POST | `/api/admin/accounts` | `{role: doctor\|admin, fullName, email, password}` | 201 `{message, user}`; 409 if the email is taken, 400 with field messages |
-| PATCH | `/api/admin/accounts/:role/:id` | `{fullName?, isActive?}` | `{message, user}`; 400 when an admin deactivates themselves or the last active admin |
-| POST | `/api/admin/accounts/:role/:id/role` | `{newRole: doctor\|admin}` | `{message, user}`; 400 when an admin demotes themselves or the last active admin |
-| GET | `/api/admin/audit` | `actorRole=patient\|doctor\|admin\|anonymous`, `action` (prefix), `page`, `pageSize` | `{items, total, page, pageSize, pages}` |
+| GET | `/api/admin/overview` | — | `{patients: {total, active, inactive}, doctors: {total, active}, admins: {total, active}, symptom_entries, assessments, audit_events, recent_activity}`; `recent_activity` is the newest 8 audit events |
+| GET | `/api/admin/accounts` | `role=patient\|doctor\|admin`, `q`, `page`, `page_size` | `{items, total, page, page_size, pages}` |
+| POST | `/api/admin/accounts` | `{role: doctor\|admin, full_name, email, password}` | 201 `{message, account}`; 409 if the email is taken, 400 with field messages |
+| PATCH | `/api/admin/accounts/:role/:id` | `{full_name?, is_active?}` | `{message, account}`; 400 when an admin deactivates themselves or the last active admin |
+| POST | `/api/admin/accounts/:role/:id/role` | `{new_role: doctor\|admin}` | `{message, account}`; 400 when an admin demotes themselves or the last active admin |
+| GET | `/api/admin/audit` | `actor_role=patient\|doctor\|admin\|anonymous`, `action` (prefix), `page`, `page_size` | `{items, total, page, page_size, pages}` |
 
-`totals` is `{patients, activePatients, inactivePatients, doctors, activeDoctors, admins, activeAdmins, entries, assessments, auditEvents}`.
+An account row is `{id, role, full_name, email, is_active, created_at, patient_id}`. An audit row is `{id, actor_id, actor_role, actor_name, action, target_type, target_id, detail, created_at}`.
 
 Switching an account off keeps every record and blocks sign-in immediately, including requests made with a token issued before the switch: the auth middleware re-reads the account on every request.
 
@@ -101,13 +115,13 @@ Switching an account off keeps every record and blocks sign-in immediately, incl
 
 | Method | Path | Who |
 |---|---|---|
-| GET | `/api/assessments/:id` | the patient who owns it, or any doctor. Includes `patientCode` and `patientName` |
+| GET | `/api/assessments/:id` | the patient who owns it, or any doctor. Adds `patient_id` and `patient_name` |
 
 ## Model
 
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| GET | `/api/ml/info` | signed in | version, algorithm, counts, test accuracy, dataset, limitations, disclaimer |
+| GET | `/api/ml/info` | signed in | `{model_version, algorithm, training_rows, condition_count, symptoms, bundled_test_accuracy, dataset, limitations, disclaimer}` |
 | GET | `/api/ml/symptoms` | signed in | the 132 symptom names the model accepts |
 
 ## Example: log a symptom, then ask for the trend
@@ -115,7 +129,7 @@ Switching an account off keeps every record and blocks sign-in immediately, incl
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"patient@healthtrack.demo","password":"Patient1234"}' | jq -r .token)
+  -d '{"email":"patient@healthtrack.demo","password":"Patient1234"}' | jq -r .access_token)
 
 curl -s -X POST http://localhost:8080/api/patients/me/symptoms \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \

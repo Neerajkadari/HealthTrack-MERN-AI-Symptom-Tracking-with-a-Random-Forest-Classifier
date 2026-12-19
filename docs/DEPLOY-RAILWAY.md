@@ -86,6 +86,6 @@ If `database` is not `connected`, the `MONGODB_URI` reference is wrong. See the 
 | App crashes with "Cannot read properties of undefined" at boot | `MONGODB_URI` is empty or misspelled | Check the reference: `${{MongoDB.MONGO_URL}}` must match the database service's name and variable name exactly |
 | `/api/health` returns 503 with `database: disconnected` | MongoDB service is still starting, or the reference points at a public URL blocked by Railway | Wait a minute, then confirm you used the private variable, not the public one |
 | Site loads but every page is blank | The build did not run, so `client/dist` is missing | Check that the build command is `npm run build` and `NODE_ENV=production` is set |
-| Refreshing `/clinic/patients` gives a 404 | Express is not serving the SPA fallback | Confirm `NODE_ENV=production`; the fallback only runs in production |
+| Refreshing `/doctor/patients` gives a 404 | Express is not serving the SPA fallback | Confirm `NODE_ENV=production`; the fallback only runs in production |
 | Everyone is signed out after each deploy | `JWT_SECRET` is not set | Set it once and keep it |
 | First visit after an idle period is slow | Free-plan services sleep | Expected; the first request wakes the service |

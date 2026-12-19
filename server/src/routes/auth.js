@@ -29,6 +29,7 @@ const { asyncHandler } = require('../lib/asyncHandler');
 const { badRequest, conflict, unauthorized, forbidden, tooMany } = require('../lib/errors');
 const { nextPatientCode } = require('../services/patientCode');
 const audit = require('../services/audit');
+const shape = require('../shape');
 const lockout = require('../services/loginLockout');
 const config = require('../config');
 const v = require('../lib/validate');
@@ -46,13 +47,23 @@ router.post(
     const body = req.body || {};
 
     // 1. Validate every field and collect the problems together.
-    const fullName = v.requiredString(body.fullName, 'fullName', { min: 2, max: 120, label: 'Full name' });
+    // The client sends the original API's field names (full_name, date_of_birth,
+    // confirm_password); the camelCase spellings still work for hand-written calls.
+    const fullName = v.requiredString(body.full_name !== undefined ? body.full_name : body.fullName, 'full_name', {
+      min: 2,
+      max: 120,
+      label: 'Full name',
+    });
     const email = v.requiredEmail(body.email);
     const password = v.requiredPassword(body.password);
-    if (password !== body.confirmPassword) {
-      throw badRequest('Passwords do not match.', { confirmPassword: 'Passwords do not match.' });
+    const confirmation = body.confirm_password !== undefined ? body.confirm_password : body.confirmPassword;
+    if (password !== confirmation) {
+      throw badRequest('Passwords do not match.', { confirm_password: 'Passwords do not match.' });
     }
-    const dateOfBirth = v.requiredPastDate(body.dateOfBirth, 'dateOfBirth');
+    const dateOfBirth = v.requiredPastDate(
+      body.date_of_birth !== undefined ? body.date_of_birth : body.dateOfBirth,
+      'date_of_birth'
+    );
     const gender = body.gender ? v.oneOf(body.gender, 'gender', ['female', 'male', 'non-binary', 'prefer_not_to_say'], 'Gender') : null;
     const phone = v.optionalString(body.phone, 'phone', { max: 30, label: 'Phone' });
     if (phone && !/^[+()\-\s\d]{6,30}$/.test(phone)) {
@@ -93,9 +104,8 @@ router.post(
 
     res.status(201).json({
       message: 'Patient registration successful.',
-      patientId: patientCode,
-      patientCode,
-      fullName: user.fullName,
+      patient_id: patientCode,
+      full_name: user.fullName,
       email: user.email,
     });
   })
@@ -169,11 +179,7 @@ router.post(
       targetId: user._id.toString(),
     });
 
-    res.json({
-      token: signToken(user),
-      expiresInSeconds: tokenSeconds(),
-      user: user.toPublic(),
-    });
+    res.json(shape.tokenOut(signToken(user), user, tokenSeconds()));
   })
 );
 
@@ -191,7 +197,7 @@ router.get(
   '/me',
   authenticate,
   asyncHandler(async (req, res) => {
-    res.json({ user: req.user.toPublic() });
+    res.json(shape.userOut(req.user));
   })
 );
 

@@ -24,7 +24,23 @@ router.use(authenticate);
 router.get(
   '/info',
   asyncHandler(async (req, res) => {
-    res.json({ model: modelInfo() });
+    // The client's model page reads the original API's field names.
+    const info = modelInfo();
+    res.json({
+      model_version: info.version,
+      algorithm: info.algorithm,
+      trained_at: info.trainedAt,
+      training_rows: info.trainingRows,
+      condition_count: info.conditionCount,
+      bundled_test_accuracy: info.testAccuracy,
+      test_rows: info.testRows,
+      dataset: info.dataset,
+      symptoms: info.symptoms,
+      conditions: info.conditions,
+      limitations: info.limitations,
+      disclaimer: info.disclaimer,
+      model: info,
+    });
   })
 );
 

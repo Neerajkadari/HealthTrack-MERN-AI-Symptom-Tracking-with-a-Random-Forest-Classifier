@@ -28,19 +28,19 @@ beforeEach(async () => {
 describe('registration', () => {
   test('creates a patient, returns the generated patient ID and no token', async () => {
     const response = await request(app).post('/api/auth/register').send({
-      fullName: 'Asha Verma',
+      full_name: 'Asha Verma',
       email: 'asha@example.com',
       password: 'Password123',
-      confirmPassword: 'Password123',
-      dateOfBirth: '1997-01-20',
+      confirm_password: 'Password123',
+      date_of_birth: '1997-01-20',
       gender: 'female',
     });
 
     assert.equal(response.status, 201);
     // Registration hands back the patient ID; the patient signs in next.
-    assert.match(response.body.patientId, /^HT-P-\d{4}-\d{5}$/);
-    assert.equal(response.body.token, undefined);
-    assert.equal(response.body.fullName, 'Asha Verma');
+    assert.match(response.body.patient_id, /^HT-P-\d{4}-\d{5}$/);
+    assert.equal(response.body.access_token, undefined);
+    assert.equal(response.body.full_name, 'Asha Verma');
 
     // The password hash must never leave the server, and the new account can
     // sign in with the password it just chose.
@@ -53,11 +53,11 @@ describe('registration', () => {
   test('refuses a duplicate email', async () => {
     await registerPatient(app);
     const response = await request(app).post('/api/auth/register').send({
-      fullName: 'Someone Else',
+      full_name: 'Someone Else',
       email: 'test.patient@example.com',
       password: 'Password123',
-      confirmPassword: 'Password123',
-      dateOfBirth: '1990-01-01',
+      confirm_password: 'Password123',
+      date_of_birth: '1990-01-01',
     });
     assert.equal(response.status, 409);
     assert.equal(response.body.error.code, 'conflict');
@@ -65,11 +65,11 @@ describe('registration', () => {
 
   test('refuses a weak password with a field-level message', async () => {
     const response = await request(app).post('/api/auth/register').send({
-      fullName: 'Weak Password',
+      full_name: 'Weak Password',
       email: 'weak@example.com',
       password: 'short',
-      confirmPassword: 'short',
-      dateOfBirth: '1990-01-01',
+      confirm_password: 'short',
+      date_of_birth: '1990-01-01',
     });
     assert.equal(response.status, 400);
     assert.ok(response.body.error.fields.password);
@@ -77,14 +77,14 @@ describe('registration', () => {
 
   test('refuses a future date of birth', async () => {
     const response = await request(app).post('/api/auth/register').send({
-      fullName: 'Future Person',
+      full_name: 'Future Person',
       email: 'future@example.com',
       password: 'Password123',
-      confirmPassword: 'Password123',
-      dateOfBirth: '2999-01-01',
+      confirm_password: 'Password123',
+      date_of_birth: '2999-01-01',
     });
     assert.equal(response.status, 400);
-    assert.ok(response.body.error.fields.dateOfBirth);
+    assert.ok(response.body.error.fields.date_of_birth);
   });
 });
 
@@ -94,7 +94,7 @@ describe('sign-in and sessions', () => {
 
     const good = await request(app).post('/api/auth/login').send({ email: 'test.patient@example.com', password: 'Password123' });
     assert.equal(good.status, 200);
-    assert.ok(good.body.token);
+    assert.ok(good.body.access_token);
 
     const bad = await request(app).post('/api/auth/login').send({ email: 'test.patient@example.com', password: 'WrongPassword1' });
     assert.equal(bad.status, 401);
@@ -104,7 +104,7 @@ describe('sign-in and sessions', () => {
     const { token } = await registerPatient(app);
     const response = await request(app).get('/api/auth/me').set(auth(token));
     assert.equal(response.status, 200);
-    assert.equal(response.body.user.email, 'test.patient@example.com');
+    assert.equal(response.body.email, 'test.patient@example.com');
   });
 
   test('rejects a missing or malformed token', async () => {

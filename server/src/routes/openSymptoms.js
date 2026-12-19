@@ -5,6 +5,9 @@
  *
  *   GET  /api/patients/:patientCode/symptoms
  *   POST /api/patients/:patientCode/symptoms
+ *   GET  /api/patients/:patientCode/analytics/:section
+ *   GET  /api/patients/:patientCode/assessments
+ *   POST /api/patients/:patientCode/assessments
  *
  * When OPEN_SYMPTOM_API is on, these two endpoints answer without a token, so a
  * reviewer can try the symptom API with plain curl. Off by default, because
@@ -27,7 +30,10 @@ const { asyncHandler } = require('../lib/asyncHandler');
 const { badRequest, forbidden, notFound } = require('../lib/errors');
 const { checkRedFlags } = require('../ml/safety');
 const { runAutoAssessment } = require('../services/assessmentService');
+const data = require('../services/patientData');
+const { runAssessment } = require('../services/assessmentService');
 const v = require('../lib/validate');
+const shape = require('../shape');
 
 const router = express.Router();
 
@@ -91,7 +97,7 @@ router.get(
       SymptomLog.find({ patient: patient._id }).sort({ createdAt: -1 }).skip(offset).limit(limit),
       SymptomLog.countDocuments({ patient: patient._id }),
     ]);
-    res.json({ entries: entries.map((entry) => entry.toPublic()), total, limit, offset });
+    res.json(shape.symptomPage(entries, total, limit, offset, patient.patientCode));
   })
 );
 
@@ -113,7 +119,7 @@ router.post(
     // A repeated submission returns the first copy instead of a duplicate.
     if (clientRequestId) {
       const existing = await SymptomLog.findOne({ patient: patient._id, clientRequestId });
-      if (existing) return res.status(200).json({ entry: existing.toPublic(), duplicate: true });
+      if (existing) return res.status(200).json(shape.symptomOut(existing, patient.patientCode));
     }
 
     const entry = await SymptomLog.create({
@@ -129,7 +135,51 @@ router.post(
     // Best effort: a model problem must never lose the entry.
     await runAutoAssessment(patient, entry);
 
-    res.status(201).json({ entry: entry.toPublic() });
+    res.status(201).json(shape.symptomOut(entry, patient.patientCode));
+  })
+);
+
+/**
+ * GET /api/patients/:patientCode/analytics/:section - one analytics view.
+ * The patient's own pages call this by patient code, as the original client did.
+ */
+router.get(
+  '/:patientCode/analytics/:section',
+  optionalAuthenticate,
+  asyncHandler(async (req, res) => {
+    const patient = await resolvePatient(req, false);
+    const logs = await data.loadLogsForAnalytics(patient._id);
+    res.json(shape.analytics(req.params.section, data.resolveSection(logs, req.params.section)));
+  })
+);
+
+/** GET /api/patients/:patientCode/assessments - their saved results, newest first. */
+router.get(
+  '/:patientCode/assessments',
+  optionalAuthenticate,
+  asyncHandler(async (req, res) => {
+    const patient = await resolvePatient(req, false);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
+    const assessments = await data.loadAssessments(patient._id, limit);
+    res.json(assessments.map((item) => shape.assessmentOut(item, patient.patientCode, item.disclaimer)));
+  })
+);
+
+/**
+ * POST /api/patients/:patientCode/assessments - run the model for this patient.
+ * Body: {} to use their recent entries, or { "symptoms": [...] } to name symptoms.
+ */
+router.post(
+  '/:patientCode/assessments',
+  optionalAuthenticate,
+  asyncHandler(async (req, res) => {
+    const patient = await resolvePatient(req, false);
+    const symptoms = req.body?.symptoms;
+    if (symptoms !== undefined && !Array.isArray(symptoms)) {
+      throw badRequest('symptoms must be a list of symptom names.', { symptoms: 'Send a list of names.' });
+    }
+    const assessment = await runAssessment(patient, { symptoms, source: 'manual' });
+    res.status(201).json(shape.assessmentOut(assessment, patient.patientCode, assessment.disclaimer));
   })
 );
 

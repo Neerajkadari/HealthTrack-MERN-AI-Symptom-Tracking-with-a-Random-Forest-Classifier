@@ -1699,6 +1699,124 @@
           }
         }
       }
+    },
+    "/api/doctor/dashboard": {
+      "get": {
+        "tags": [
+          "Doctor"
+        ],
+        "summary": "The clinic dashboard (same body as /api/doctor/overview)",
+        "description": "Metrics for the 14-day window, severity distribution, symptom frequency, the daily trend, recent activity, the review queue, rule alerts and explanatory notes.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dashboard payload"
+          },
+          "403": {
+            "description": "Not a doctor"
+          }
+        }
+      }
+    },
+    "/api/patients/{patientCode}/analytics/{section}": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "One analytics view for a patient, by patient ID (the client's own path)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "section",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "severity-trend",
+                "frequency",
+                "severity-distribution",
+                "patterns",
+                "insights"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The section"
+          },
+          "404": {
+            "description": "Unknown section"
+          }
+        }
+      }
+    },
+    "/api/patients/{patientCode}/assessments": {
+      "post": {
+        "tags": [
+          "Machine learning"
+        ],
+        "summary": "Run the model for a patient, by patient ID",
+        "description": "Send `{\"symptoms\": [\"Headache\"]}` to name symptoms, or `{}` to use the last 14 days of entries.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "symptoms": [
+                  "Headache",
+                  "Nausea"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unknown symptom name, or nothing recognised"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Machine learning"
+        ],
+        "summary": "A patient's saved model results, by patient ID",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first"
+          }
+        }
+      }
     }
   }
 }

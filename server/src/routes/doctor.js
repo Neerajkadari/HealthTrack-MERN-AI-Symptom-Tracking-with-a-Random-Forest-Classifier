@@ -33,6 +33,7 @@ const { runAssessment } = require('../services/assessmentService');
 const { DISCLAIMER } = require('../ml/model');
 const analytics = require('../services/analytics');
 const audit = require('../services/audit');
+const shape = require('../shape');
 const data = require('../services/patientData');
 const v = require('../lib/validate');
 
@@ -63,13 +64,11 @@ async function loadPatient(req, res, next) {
 }
 
 /**
- * GET /api/doctor/overview
+ * GET /api/doctor/dashboard  (and /overview, the path this API used first)
  * The numbers on the clinic dashboard, plus the entries a doctor should look at
  * first (high severity or a red-flag rule hit).
  */
-router.get(
-  '/overview',
-  asyncHandler(async (req, res) => {
+const dashboardHandler = asyncHandler(async (req, res) => {
     // The window every "recent" number on this page refers to.
     const WINDOW_DAYS = 14;
     const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
@@ -129,33 +128,36 @@ router.get(
 
     res.json({
       metrics: {
-        totalPatients,
-        activePatients,
-        totalEntries,
-        totalAssessments,
-        newPatients7Days: new7,
-        newPatients30Days: new30,
-        patientsWithHighSeverity: new Set(high.map((entry) => entry.patient.toString())).size,
-        highSeverityEntries: high.length,
-        ruleAlertEntries: flagged.length,
-        entriesInWindow: recent.length,
-        windowDays: WINDOW_DAYS,
-        highSeverityThreshold: config.highSeverityThreshold,
+        total_patients: totalPatients,
+        active_patients: activePatients,
+        total_symptom_entries: totalEntries,
+        total_assessments: totalAssessments,
+        new_patients_7_days: new7,
+        new_patients_30_days: new30,
+        patients_with_high_severity: new Set(high.map((entry) => entry.patient.toString())).size,
+        high_severity_entries: high.length,
+        rule_alert_entries: flagged.length,
+        entries_last_14_days: recent.length,
+        window_days: WINDOW_DAYS,
+        high_severity_threshold: config.highSeverityThreshold,
       },
-      severityDistribution: analytics.severityDistribution(allEntries),
-      symptomFrequency: analytics.frequency(allEntries, 10),
-      dailyTrend,
-      trendTimezone: 'UTC',
-      recentActivity: recent.slice(0, 10).map(withPatient),
-      reviewQueue: high.slice(0, 10).map(withPatient),
-      ruleAlerts: flagged.slice(0, 10).map(withPatient),
+      severity_distribution: shape.analytics('severity-distribution', analytics.severityDistribution(allEntries)),
+      symptom_frequency: shape.analytics('frequency', { symptoms: analytics.frequency(allEntries, 10) }).items,
+      daily_trend: dailyTrend.map((day) => ({ date: day.date, entries: day.entries, average_severity: day.averageSeverity })),
+      trend_timezone: 'UTC',
+      recent_activity: recent.slice(0, 10).map((entry) => shape.entryOut(entry, byId.get(entry.patient.toString()))),
+      review_queue: high.slice(0, 10).map((entry) => shape.entryOut(entry, byId.get(entry.patient.toString()))),
+      rule_alerts: flagged.slice(0, 10).map((entry) => shape.entryOut(entry, byId.get(entry.patient.toString()))),
       notes: {
-        reviewQueue: `Entries with severity ${config.highSeverityThreshold} or above in the last ${WINDOW_DAYS} days. A high score is a prompt for review, not an emergency.`,
-        ruleAlerts: "Entries where an explicit red-flag rule matched the patient's own words (for example 'chest pain'). The rules are separate from the model.",
+        review_queue: `Entries with severity ${config.highSeverityThreshold} or above in the last ${WINDOW_DAYS} days. A high score is a prompt for review, not an emergency.`,
+        rule_alerts: "Entries where an explicit red-flag rule matched the patient's own words (for example 'chest pain'). The rules are separate from the model.",
       },
     });
-  })
-);
+});
+
+// Two registrations of one handler, so the router tree lists both paths plainly.
+router.get('/dashboard', dashboardHandler);
+router.get('/overview', dashboardHandler);
 
 /**
  * GET /api/doctor/patients
@@ -179,7 +181,8 @@ router.get(
     const status = ['active', 'inactive'].includes(req.query.status) ? req.query.status : 'all';
     const sort = ['recent', 'severity', 'name', 'entries', 'registered'].includes(req.query.sort) ? req.query.sort : 'recent';
     const page = Math.max(Number(req.query.page) || 1, 1);
-    const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 10, 1), 50);
+    // The client sends page_size (the original's name); pageSize still works.
+    const pageSize = Math.min(Math.max(Number(req.query.page_size || req.query.pageSize) || 10, 1), 50);
 
     // 1. One pass over the symptom log gives every patient's numbers.
     //    $sort before $group makes $first the newest entry, so the "latest"
@@ -257,13 +260,22 @@ router.get(
 
     const total = rows.length;
     const start = (page - 1) * pageSize;
-    res.json({
-      patients: rows.slice(start, start + pageSize),
-      total,
-      page,
-      pageSize,
-      totalPages: Math.max(Math.ceil(total / pageSize), 1),
-    });
+    const items = rows.slice(start, start + pageSize).map((row) => ({
+      patient_id: row.patientCode,
+      full_name: row.fullName,
+      age: row.age,
+      gender: row.gender,
+      registered_at: row.createdAt,
+      is_active: row.isActive,
+      total_entries: row.totalEntries,
+      average_severity: row.averageSeverity,
+      last_entry_at: row.lastEntryAt,
+      latest_severity: row.latestSeverity,
+      latest_description: row.latestDescription,
+      high_severity_recent: row.highSeverityEntries > 0,
+      rule_alert_recent: row.redFlagEntries > 0,
+    }));
+    res.json(shape.page(items, total, page, pageSize));
   })
 );
 
@@ -299,19 +311,21 @@ router.get(
       }));
 
     res.json({
-      patient: {
-        ...req.patient.toPublic(),
-        age: req.patient.age(),
-      },
-      summary: analytics.summary(logs),
-      history: logs.slice(0, 200).map((entry) => entry.toPublic()),
-      severityTrend: analytics.severityTrend(logs),
-      frequency: analytics.frequency(logs),
-      severityDistribution: analytics.severityDistribution(logs),
-      patterns: analytics.patterns(logs),
-      insights: analytics.insights(logs),
-      recentAssessments: assessments.map((item) => data.assessmentToPublic(item)),
-      safetyFlagEntries,
+      profile: shape.profileOut(req.patient),
+      summary: shape.analytics('summary', analytics.summary(logs)),
+      history: logs.slice(0, 200).map((entry) => shape.symptomOut(entry, req.patient.patientCode)),
+      severity_trend: shape.analytics('severity-trend', { points: analytics.severityTrend(logs) }).points,
+      frequency: shape.analytics('frequency', { symptoms: analytics.frequency(logs) }).items,
+      severity_distribution: shape.analytics('severity-distribution', analytics.severityDistribution(logs)),
+      patterns: shape.analytics('patterns', { patterns: analytics.patterns(logs) }).patterns,
+      insights: analytics.insights(logs).map((note) => ({ type: note.type, text: note.text })),
+      assessments: assessments.map((item) => shape.assessmentOut(item, req.patient.patientCode, item.disclaimer)),
+      safety_flags: safetyFlagEntries.map((entry) => ({
+        symptom_id: entry.entryId,
+        description: entry.description,
+        created_at: entry.createdAt,
+        flags: entry.flags,
+      })),
       disclaimer: DISCLAIMER,
     });
   })
@@ -324,7 +338,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const { limit, offset } = data.pagination(req.query, { defaultLimit: 20, maxLimit: 100 });
     const { entries, total } = await data.loadLogPage(req.patient._id, { limit, offset });
-    res.json({ entries: entries.map((entry) => entry.toPublic()), total, limit, offset });
+    res.json(shape.symptomPage(entries, total, limit, offset, req.patient.patientCode));
   })
 );
 
@@ -334,7 +348,8 @@ router.get(
   loadPatient,
   asyncHandler(async (req, res) => {
     const logs = await data.loadLogsForAnalytics(req.patient._id);
-    res.json(data.resolveSection(logs, req.params.section));
+    const section = req.params.section;
+    res.json(shape.analytics(section, data.resolveSection(logs, section)));
   })
 );
 
@@ -351,7 +366,7 @@ router.post(
       throw badRequest('symptoms must be a list of symptom names.', { symptoms: 'Send a list of names.' });
     }
     const assessment = await runAssessment(req.patient, { symptoms, source: 'manual' });
-    res.status(201).json({ assessment: data.assessmentToPublic(assessment) });
+    res.status(201).json(shape.assessmentOut(assessment, req.patient.patientCode, assessment.disclaimer));
   })
 );
 
@@ -362,7 +377,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const limit = v.queryInteger(req.query.limit, 10, { min: 1, max: 50 });
     const assessments = await data.loadAssessments(req.patient._id, limit);
-    res.json({ assessments: assessments.map((item) => data.assessmentToPublic(item)) });
+    res.json(assessments.map((item) => shape.assessmentOut(item, req.patient.patientCode, item.disclaimer)));
   })
 );
 

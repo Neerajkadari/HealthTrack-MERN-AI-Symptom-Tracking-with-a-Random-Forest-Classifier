@@ -57,7 +57,9 @@ function resolveSection(logs, section) {
     case 'severity-distribution':
       return analytics.severityDistribution(logs);
     case 'patterns':
-      return { patterns: analytics.patterns(logs) };
+      // The original API returns the patterns and the plain-English insights
+      // together; the insights page shows both on one card.
+      return { patterns: analytics.patterns(logs), insights: analytics.insights(logs) };
     case 'insights':
       return { insights: analytics.insights(logs) };
     default:

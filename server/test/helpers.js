@@ -39,11 +39,11 @@ async function clearDatabase() {
 
 // A valid registration body, so each test only overrides what it cares about.
 const validPatient = {
-  fullName: 'Test Patient',
+  full_name: 'Test Patient',
   email: 'test.patient@example.com',
   password: 'Password123',
-  confirmPassword: 'Password123',
-  dateOfBirth: '1998-05-04',
+  confirm_password: 'Password123',
+  date_of_birth: '1998-05-04',
   gender: 'female',
 };
 
@@ -64,9 +64,9 @@ async function registerPatient(app, overrides = {}) {
     throw new Error(`patient sign-in failed: ${login.status} ${JSON.stringify(login.body)}`);
   }
   return {
-    token: login.body.token,
+    token: login.body.access_token,
     user: login.body.user,
-    patientId: response.body.patientId,
+    patientId: response.body.patient_id,
     registration: response.body,
     agent: request(app),
   };
@@ -86,7 +86,7 @@ async function createAdmin(app, overrides = {}) {
   });
   const response = await request(app).post('/api/auth/login').send({ email, password });
   if (response.status !== 200) throw new Error(`admin login failed: ${JSON.stringify(response.body)}`);
-  return { token: response.body.token, user: response.body.user };
+  return { token: response.body.access_token, user: response.body.user };
 }
 
 /** Create a doctor directly in the database and sign in as them. */
@@ -102,7 +102,7 @@ async function createDoctor(app, overrides = {}) {
   });
   const response = await request(app).post('/api/auth/login').send({ email, password: overrides.password || 'Doctor1234' });
   if (response.status !== 200) throw new Error(`doctor login failed: ${JSON.stringify(response.body)}`);
-  return { token: response.body.token, user: response.body.user };
+  return { token: response.body.access_token, user: response.body.user };
 }
 
 /** An Authorization header value for a token. */

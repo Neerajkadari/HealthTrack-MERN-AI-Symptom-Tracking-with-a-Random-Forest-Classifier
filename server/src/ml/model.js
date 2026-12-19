@@ -148,7 +148,8 @@ function modelInfo() {
     dataset: model.meta.dataset || 'Bundled Kaggle symptom dataset (see server/src/ml/data/DATASET.md)',
     limitations: [
       'The score is the share of trees voting for a condition, not a calibrated probability.',
-      'The training data is small and very regular, so the test accuracy flatters real-world use.',
+      'This forest is a JavaScript port of the original Python one. When the vote is close, the two can name different conditions for the same symptoms.',
+      'The training data is small and very regular, so the test accuracy flatters real-world use. It is a score on held-aside rows from that dataset, and it does not validate a prediction for any one patient.',
       'Real entries are usually one or two words, far fewer than a training row, so scores are often low.',
       'The model has no age, sex, history or timing inputs.',
       'It is not clinically validated and its output is not a diagnosis.',

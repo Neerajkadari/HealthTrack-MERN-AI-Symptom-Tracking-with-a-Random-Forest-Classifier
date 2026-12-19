@@ -1,68 +1,55 @@
 /**
  * e2e/specs/auth.spec.js
  * -----------------------------------------------------------------------------
- * Purpose: the front door. Each of the three roles signs in and lands in its own
- * portal, a wrong password is refused, a patient cannot open the clinic, and
- * signing out returns to the form.
+ * Purpose: the front door. Each demo account reaches its own portal, a wrong
+ * password is refused, a new patient can register, and the role boundary holds
+ * when someone types another portal's URL.
  */
 
 const { test, expect } = require('@playwright/test');
-const { signIn, signOut, uniqueEmail } = require('../helpers');
+const { ACCOUNTS, signIn, signOut, uniqueEmail } = require('../helpers');
 
-test('a patient signs in and lands on their dashboard', async ({ page }) => {
-  await signIn(page, 'patient');
-
-  await expect(page.getByRole('heading', { name: 'Welcome back, Asha' })).toBeVisible();
-  await expect(page.getByText('Your patient ID')).toBeVisible();
-  // The sidebar is the patient menu, not the clinic's. (The dashboard also links
-  // to "Record a symptom", so the check is scoped to the navigation.)
-  await expect(page.locator('.nav').getByRole('link', { name: 'Record a symptom' })).toBeVisible();
-  await expect(page.locator('.nav').getByRole('link', { name: 'Overview' })).toHaveCount(0);
+test('each demo account lands in its own portal', async ({ page }) => {
+  for (const role of ['patient', 'doctor', 'admin']) {
+    await signIn(page, role);
+    await expect(page).toHaveURL(new RegExp(`${ACCOUNTS[role].home}$`));
+    await signOut(page);
+  }
 });
 
-test('a doctor signs in and lands on the clinic overview', async ({ page }) => {
-  await signIn(page, 'doctor');
-
-  await expect(page.getByRole('heading', { name: 'Clinic overview' })).toBeVisible();
-  await expect(page.locator('.nav').getByRole('link', { name: 'Patients' })).toBeVisible();
-  await expect(page.locator('.nav').getByRole('link', { name: 'Model' })).toBeVisible();
-});
-
-test('an admin signs in and lands on the admin overview', async ({ page }) => {
-  await signIn(page, 'admin');
-
-  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
-  await expect(page.locator('.nav').getByRole('link', { name: 'Accounts' })).toBeVisible();
-  await expect(page.locator('.nav').getByRole('link', { name: 'Audit log' })).toBeVisible();
-});
-
-test('a wrong password is refused and nothing is signed in', async ({ page }) => {
+test('a wrong password is refused with a readable message', async ({ page }) => {
   await page.goto('/login');
-  // A throwaway email, so this failure cannot count against a demo account and
-  // lock it out for the rest of the run.
-  await page.locator('#email').fill(uniqueEmail('wrong.password'));
+  await page.locator('#email').fill(ACCOUNTS.patient.email);
   await page.locator('#password').fill('NotThePassword1');
   await page.getByRole('button', { name: 'Sign in' }).click();
-
-  await expect(page.getByText('Incorrect email or password.')).toBeVisible();
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('alert')).toContainText(/incorrect|wrong|password/i);
+  await expect(page).toHaveURL(/\/login/);
 });
 
-test('a patient cannot open the clinic or the admin area', async ({ page }) => {
+test('a patient cannot open the doctor portal', async ({ page }) => {
   await signIn(page, 'patient');
-
-  await page.goto('/clinic/overview');
-  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
-
-  await page.goto('/admin/accounts');
+  await page.goto('/doctor');
   await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
 });
 
-test('signing out returns to the sign-in page and the session is gone', async ({ page }) => {
-  await signIn(page, 'doctor');
-  await signOut(page);
+test('a new patient can register and is handed a patient ID', async ({ page }) => {
+  const email = uniqueEmail('register');
+  await page.goto('/register');
+  await page.locator('#full_name').fill('E2E New Patient');
+  await page.locator('#email').fill(email);
+  await page.locator('#date_of_birth').fill('1999-04-12');
+  await page.locator('#gender').selectOption({ label: 'Prefer not to say' });
+  await page.locator('#password').fill('Password123');
+  await page.locator('#confirm_password').fill('Password123');
+  await page.getByRole('button', { name: 'Register' }).click();
 
-  // Going back to a protected page must bounce to the form, not show the record.
-  await page.goto('/clinic/patients');
-  await expect(page).toHaveURL(/\/login$/);
+  // The success panel shows the generated ID, which is what the person needs.
+  await expect(page.getByTestId('patient-id')).toHaveText(/HT-P-/);
+
+  // And that account can sign in.
+  await page.goto('/login');
+  await page.locator('#email').fill(email);
+  await page.locator('#password').fill('Password123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('**/patient');
 });

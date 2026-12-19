@@ -14,7 +14,7 @@ Where it lives: `server/src/middleware/auth.js`, `server/src/routes/auth.js`.
 
 ### 2. What happens when I click "Save entry"?
 
-1. React builds a body and a `clientRequestId`, and calls `POST /api/patients/me/symptoms` (`client/src/api.js`).
+1. React builds a body and a `clientRequestId`, and calls `POST /api/patients/me/symptoms` (`client/src/api.ts`).
 2. Express parses the JSON, verifies the token, loads the user, checks the role.
 3. The route validates the fields (`server/src/lib/validate.js`) and runs the red-flag rules over the text (`server/src/ml/safety.js`).
 4. Mongoose writes a document to `symptomlogs`. The unique partial index on `(patient, clientRequestId)` means a double click cannot create two entries.
@@ -43,7 +43,7 @@ The doctor routes are a separate tree behind `requireRole('doctor')`, and the pa
 
 ### 5. What happens when the API is down?
 
-The React wrapper (`client/src/api.js`) turns a failed request into an error the page shows: a failed fetch shows "Request failed", a 401 clears the stored token so the next render sends you to sign-in. Pages keep their last loaded data rather than blanking out.
+The React wrapper (`client/src/api.ts`) turns a failed request into an error the page shows: a failed fetch shows "Request failed", a 401 clears the stored token so the next render sends you to sign-in. Pages keep their last loaded data rather than blanking out.
 
 On the server side, a missing database is not hidden: `/api/health` returns **503** with `database: disconnected`, which is what the platform health check reads. The server retries the database connection five times at boot with a growing delay, and exits non-zero if it never connects, so a broken deploy shows as a failed deploy instead of a half-working one.
 
@@ -62,7 +62,7 @@ On the server side, a missing database is not hidden: `/api/health` returns **50
 | `server/src/ml/forest.js` | Gini impurity, bootstrap sampling, random feature subsets, vote share. About 150 lines. |
 | `server/src/ml/model.js` | Loads `model.json`, maps names to the vector, ranks the answers. |
 | `server/src/ml/safety.js` | The eight red-flag rules and the symptom synonyms. Deliberately outside the model. |
-| `client/src/api.js` | The only place that calls `fetch`: headers, error shape, 401 handling. |
+| `client/src/api.ts` | The only place that calls `fetch`: headers, error shape, 401 handling. |
 | `client/src/auth.jsx` | Session context; restores the session on reload by calling `/api/auth/me`. |
 | `client/src/App.jsx` | Routes and the role guard. |
 | `client/src/components/TrendChart.jsx` | Hand-written SVG chart: no chart library to explain. |

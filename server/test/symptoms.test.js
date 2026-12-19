@@ -31,9 +31,10 @@ describe('logging a symptom', () => {
       .send({ description: 'Headache', severity: 6, duration: '2 days', notes: 'Worse in the evening' });
 
     assert.equal(response.status, 201);
-    assert.equal(response.body.entry.description, 'Headache');
-    assert.equal(response.body.entry.severity, 6);
-    assert.ok(response.body.entry.createdAt);
+    // The response body is the entry itself, in the original API's shape.
+    assert.equal(response.body.description, 'Headache');
+    assert.equal(response.body.severity, 6);
+    assert.ok(response.body.created_at);
   });
 
   test('refuses severity outside 1-10', async () => {
@@ -66,11 +67,12 @@ describe('logging a symptom', () => {
 
     assert.equal(first.status, 201);
     assert.equal(second.status, 200);
-    assert.equal(second.body.duplicate, true);
-    assert.equal(first.body.entry.id, second.body.entry.id);
+    // The second submission returns the first entry instead of saving another.
+    assert.equal(first.body.id, second.body.id);
 
     const list = await request(app).get('/api/patients/me/symptoms').set(auth(token));
     assert.equal(list.body.total, 1);
+    assert.equal(list.body.items.length, 1);
   });
 
   test('records a red-flag rule hit from the patient words', async () => {
@@ -81,8 +83,8 @@ describe('logging a symptom', () => {
       .send({ description: 'Chest tightness after climbing stairs', severity: 8 });
 
     assert.equal(response.status, 201);
-    assert.equal(response.body.entry.safetyFlags.length, 1);
-    assert.equal(response.body.entry.safetyFlags[0].code, 'chest_pain');
+    assert.equal(response.body.safety_flags.length, 1);
+    assert.equal(response.body.safety_flags[0].code, 'chest_pain');
   });
 
   test('does not flag a negated phrase', async () => {
@@ -91,7 +93,7 @@ describe('logging a symptom', () => {
       .post('/api/patients/me/symptoms')
       .set(auth(token))
       .send({ description: 'Headache, no chest pain', severity: 4 });
-    assert.equal(response.body.entry.safetyFlags.length, 0);
+    assert.equal(response.body.safety_flags.length, 0);
   });
 });
 
@@ -104,7 +106,7 @@ describe('reading history', () => {
     const list = await request(app).get('/api/patients/me/symptoms').set(auth(token));
     assert.equal(list.status, 200);
     assert.equal(list.body.total, 3);
-    assert.equal(list.body.entries[0].description, 'Third');
+    assert.equal(list.body.items[0].description, 'Third');
   });
 
   test('one patient cannot read another patient entry', async () => {
@@ -116,7 +118,7 @@ describe('reading history', () => {
 
     const second = await registerPatient(app, { email: 'second@example.com' });
     const response = await request(app)
-      .get(`/api/patients/me/symptoms/${created.body.entry.id}`)
+      .get(`/api/patients/me/symptoms/${created.body.id}`)
       .set(auth(second.token));
 
     // 404, not 403: the API does not confirm that someone else's record exists.

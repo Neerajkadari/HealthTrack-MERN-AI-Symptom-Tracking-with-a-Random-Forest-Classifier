@@ -1,8 +1,12 @@
 /**
  * e2e/specs/patient.spec.js
  * -----------------------------------------------------------------------------
- * Purpose: what a patient actually does: log a symptom and see it counted, and a
- * brand-new account sees the empty state instead of a dashboard of zeros.
+ * Purpose: what a patient actually does: log a symptom, see it counted, meet the
+ * red-flag banner when a rule fires, and run the optional analysis.
+ *
+ * The analysis run is a read of the seeded demo patient only after the entry is
+ * saved under a unique description; nothing here writes demo data of its own
+ * beyond the entries it creates in the throwaway test database.
  */
 
 const { test, expect } = require('@playwright/test');
@@ -11,92 +15,81 @@ const { signIn, uniqueEmail } = require('../helpers');
 test('a patient logs a symptom and it appears on the dashboard', async ({ page }) => {
   await signIn(page, 'patient');
 
-  await page.goto('/app/record');
+  await page.goto('/patient/record');
   await expect(page.getByRole('heading', { name: 'Record a symptom' })).toBeVisible();
 
   const description = `e2e sore throat ${Date.now()}`;
   await page.locator('#description').fill(description);
-  await page.locator('#duration').fill('2 days');
-  await page.getByRole('button', { name: 'Save entry' }).click();
+  await page.locator('#severity').fill('4');
+  await page.getByRole('button', { name: 'Save symptom' }).click();
 
-  // The confirmation view echoes exactly what was saved.
-  await expect(page.getByRole('heading', { name: 'Entry saved' })).toBeVisible();
-  await expect(page.locator('.saved-symptom')).toHaveText(description);
+  // The saved panel echoes exactly what was stored.
+  await expect(page.getByRole('status').first()).toContainText(description);
 
-  // And the dashboard counts it.
-  await page.goto('/app/dashboard');
+  await page.goto('/patient');
   await expect(page.getByText('Total entries')).toBeVisible();
-  // The entry is in the "Recent entries" table. It also appears in a title
-  // attribute on the row, so the first match is the visible cell.
   await expect(page.getByText(description).first()).toBeVisible();
-});
-
-test('a new patient sees the empty state, not a page of zeros', async ({ page }) => {
-  // Register a real account through the form, so the empty state is the one a
-  // new patient actually meets.
-  const email = uniqueEmail('empty.state');
-  await page.goto('/register');
-  await page.locator('#fullName').fill('E2E Empty Patient');
-  await page.locator('#email').fill(email);
-  await page.locator('#dateOfBirth').fill('1999-04-12');
-  await page.locator('#gender').selectOption('prefer_not_to_say');
-  await page.locator('#password').fill('Password123');
-  await page.locator('#confirmPassword').fill('Password123');
-  await page.getByRole('button', { name: 'Create account' }).click();
-
-  // The success screen hands over the patient ID.
-  await expect(page.getByRole('heading', { name: 'Registration successful' })).toBeVisible();
-  await expect(page.locator('.patient-id')).toHaveText(/HT-P-/);
-
-  // Sign in as that new patient.
-  await page.goto('/login');
-  await page.locator('#email').fill(email);
-  await page.locator('#password').fill('Password123');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.waitForURL('**/app/dashboard');
-
-  await expect(page.getByText('Start with one symptom')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Record your first symptom' })).toBeVisible();
-  // No headline numbers and no empty tables: the page says one thing.
-  await expect(page.getByText('Total entries')).toHaveCount(0);
-  await expect(page.getByText('Pattern notes')).toHaveCount(0);
 });
 
 test('the dashboard warns when an entry mentions a warning sign', async ({ page }) => {
   await signIn(page, 'patient');
 
-  await page.goto('/app/record');
+  await page.goto('/patient/record');
   await page.locator('#description').fill(`chest pain e2e ${Date.now()}`);
-  await page.getByRole('button', { name: 'Save entry' }).click();
-  await expect(page.getByRole('heading', { name: 'Entry saved' })).toBeVisible();
+  await page.locator('#severity').fill('8');
+  await page.getByRole('button', { name: 'Save symptom' }).click();
+  await expect(page.getByRole('status').first()).toBeVisible();
 
-  // The rule runs on the patient's own words, so the banner is on the dashboard.
-  await page.goto('/app/dashboard');
+  // The rule reads the patient's own words, so the banner is on the dashboard.
+  await page.goto('/patient');
   const banner = page.getByRole('alert').first();
   await expect(banner).toContainText(/warning sign/i);
-  await expect(banner).toContainText(/emergency number/i);
+  await expect(banner).toContainText(/emergency/i);
 });
 
-test('the insights page shows the counts, not only the model', async ({ page }) => {
+test('the insights page shows the counts, and the analysis says it was updated', async ({ page }) => {
   await signIn(page, 'patient');
-  await page.goto('/app/insights');
+  await page.goto('/patient/insights');
 
   await expect(page.getByRole('heading', { name: 'Insights' })).toBeVisible();
   await expect(page.getByText('Symptom frequency')).toBeVisible();
   await expect(page.getByText('Severity distribution')).toBeVisible();
   await expect(page.getByText('Repeated symptoms')).toBeVisible();
-  await expect(page.getByText('Pattern notes')).toBeVisible();
-  // The model half is still there, below the counts.
-  await expect(page.getByText('How this works')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Run analysis' }).click();
+  // The model is deterministic, so the confirmation is what proves the run.
+  await expect(page.getByRole('status')).toContainText(/Analysis updated/i);
+  await expect(page.getByRole('status')).toContainText(/deterministic/i);
 });
 
-test('the record form refuses an empty entry', async ({ page }) => {
+test('the record form refuses an entry with no severity', async ({ page }) => {
   await signIn(page, 'patient');
-  await page.goto('/app/record');
+  await page.goto('/patient/record');
 
-  // The description field is required, so the browser blocks the submit and the
-  // page stays on the form.
-  await page.getByRole('button', { name: 'Save entry' }).click();
+  await page.locator('#description').fill('Only a description');
+  await page.getByRole('button', { name: 'Save symptom' }).click();
   await expect(page.getByRole('heading', { name: 'Record a symptom' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Entry saved' })).toHaveCount(0);
+  await expect(page.getByText(/Enter a severity/)).toBeVisible();
+});
+
+test('a new patient sees a first step, not a page of zeros', async ({ page }) => {
+  const email = uniqueEmail('empty.state');
+  await page.goto('/register');
+  await page.locator('#full_name').fill('E2E Empty Patient');
+  await page.locator('#email').fill(email);
+  await page.locator('#date_of_birth').fill('1999-04-12');
+  await page.locator('#gender').selectOption({ label: 'Prefer not to say' });
+  await page.locator('#password').fill('Password123');
+  await page.locator('#confirm_password').fill('Password123');
+  await page.getByRole('button', { name: 'Register' }).click();
+  await expect(page.getByTestId('patient-id')).toHaveText(/HT-P-/);
+
+  await page.goto('/login');
+  await page.locator('#email').fill(email);
+  await page.locator('#password').fill('Password123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('**/patient');
+
+  await expect(page.getByText('Start with one symptom')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Record your first symptom' })).toBeVisible();
 });
