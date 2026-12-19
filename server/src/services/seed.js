@@ -1,8 +1,9 @@
 /**
  * services/seed.js
  * -----------------------------------------------------------------------------
- * Purpose: fill an empty database with the two demo accounts and some sample
- * entries, so the dashboards have something to show on a fresh deploy.
+ * Purpose: fill an empty database with the demo accounts (patient, doctor and
+ * admin) and some sample entries, so the dashboards have something to show on a
+ * fresh deploy.
  *
  * Run it with `npm run seed` inside server/, or set SEED_DEMO=true on Railway for
  * the first boot. It is safe to run twice: existing accounts are reused, and
@@ -23,6 +24,7 @@ const config = require('../config');
 // The two demo logins, also listed on the sign-in page.
 const DEMO_PASSWORD = 'Patient1234';
 const DOCTOR_PASSWORD = 'Doctor1234';
+const ADMIN_PASSWORD = 'Admin1234';
 
 /** A day count back from now, at a fixed hour so seeded data looks natural. */
 function daysAgo(days, hour = 9, minute = 0) {
@@ -140,6 +142,21 @@ async function seedPatient(spec) {
  * @returns {Promise<object>} a short report of what happened
  */
 async function seedDemoData() {
+  // 0. The admin account. Admins manage accounts only: no clinical data, no
+  //    symptom history. Like the doctor, this account is never self-registered.
+  let admin = await User.findOne({ email: 'admin@healthtrack.demo' });
+  let adminCreated = false;
+  if (!admin) {
+    admin = await User.create({
+      role: 'admin',
+      fullName: 'Demo Admin',
+      email: 'admin@healthtrack.demo',
+      passwordHash: await bcrypt.hash(ADMIN_PASSWORD, 10),
+      isDemo: true,
+    });
+    adminCreated = true;
+  }
+
   // 1. The doctor account. Doctors are never created through the public form.
   let doctor = await User.findOne({ email: 'doctor@healthtrack.demo' });
   let doctorCreated = false;
@@ -161,11 +178,13 @@ async function seedDemoData() {
   }
 
   console.log(
-    `[seed] doctor ${doctorCreated ? 'created' : 'already existed'}; `
+    `[seed] admin ${adminCreated ? 'created' : 'already existed'}; `
+      + `doctor ${doctorCreated ? 'created' : 'already existed'}; `
       + patients.map((p) => `${p.user.fullName} (${p.entries} entries)`).join(', ')
   );
 
   return {
+    admin: { email: admin.email, created: adminCreated },
     doctor: { email: doctor.email, created: doctorCreated },
     patients: patients.map((p) => ({ email: p.user.email, patientCode: p.user.patientCode, entries: p.entries })),
   };
@@ -185,4 +204,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { seedDemoData, seedPatient, DEMO_PATIENTS, DEMO_PASSWORD, DOCTOR_PASSWORD };
+module.exports = { seedDemoData, seedPatient, DEMO_PATIENTS, DEMO_PASSWORD, DOCTOR_PASSWORD, ADMIN_PASSWORD };

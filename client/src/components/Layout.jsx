@@ -4,7 +4,7 @@
  * Purpose: the frame around every signed-in page: brand, navigation, the current
  * user, and the sign-out button.
  *
- * One component serves both roles. The `nav` items passed in decide the menu, so
+ * One component serves every role. The `nav` items passed in decide the menu, so
  * the patient portal and the clinic view share the same frame and cannot drift
  * apart visually.
  */

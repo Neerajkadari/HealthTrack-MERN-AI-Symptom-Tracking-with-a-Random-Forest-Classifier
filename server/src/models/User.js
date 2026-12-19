@@ -15,9 +15,10 @@
 
 const mongoose = require('mongoose');
 
-// The only roles this rebuild supports. Admin was part of the v10 app; see
-// docs/ARCHITECTURE.md for why this rebuild focuses on the two clinical roles.
-const ROLES = ['patient', 'doctor'];
+// Every role the app supports. Three accounts types share one collection:
+// patients own their records, doctors read every patient's, and admins manage
+// accounts only and never see clinical data. See docs/ARCHITECTURE.md.
+const ROLES = ['patient', 'doctor', 'admin'];
 
 // The values the registration form may send for gender.
 const GENDERS = ['female', 'male', 'non-binary', 'prefer_not_to_say'];

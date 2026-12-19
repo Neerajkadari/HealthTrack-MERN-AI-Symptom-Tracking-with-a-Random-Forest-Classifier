@@ -1,12 +1,12 @@
 /**
  * pages/Login.jsx
  * -----------------------------------------------------------------------------
- * Purpose: the sign-in page for both roles.
+ * Purpose: the sign-in page for all three roles.
  *
  * One form, because the account row decides the portal: the server returns the
  * role with the token, and <Home> sends the user to the right side.
  *
- * The two "fill" buttons put the seeded demo credentials in the form. They are a
+ * The three "fill" buttons put the seeded demo credentials in the form. They are a
  * convenience for showing the project to someone; the accounts only exist after
  * the database has been seeded.
  */
@@ -33,7 +33,9 @@ export default function Login() {
     setSubmitting(true);
     try {
       const user = await login(email.trim(), password);
-      navigate(user.role === 'doctor' ? '/clinic/overview' : '/app/dashboard', { replace: true });
+      // The server decides the portal: the role comes back with the token.
+      const home = user.role === 'doctor' ? '/clinic/overview' : user.role === 'admin' ? '/admin/overview' : '/app/dashboard';
+      navigate(home, { replace: true });
     } catch (apiError) {
       setError(apiError.message);
     } finally {
@@ -46,6 +48,9 @@ export default function Login() {
     if (kind === 'doctor') {
       setEmail('doctor@healthtrack.demo');
       setPassword('Doctor1234');
+    } else if (kind === 'admin') {
+      setEmail('admin@healthtrack.demo');
+      setPassword('Admin1234');
     } else {
       setEmail('patient@healthtrack.demo');
       setPassword('Patient1234');
@@ -67,6 +72,7 @@ export default function Login() {
           <ul className="auth-points">
             <li>Patients: log a symptom in seconds, see your own trend.</li>
             <li>Doctors: every patient, the ones that need review first.</li>
+            <li>Admins: create doctor accounts and switch any account on or off.</li>
             <li>Model: a Random Forest written in JavaScript, with its limits shown.</li>
           </ul>
         </div>
@@ -77,7 +83,7 @@ export default function Login() {
       <main className="auth-form-panel">
         <form className="auth-form" onSubmit={handleSubmit}>
           <h2>Sign in</h2>
-          <p className="auth-sub">Patients and doctors sign in here.</p>
+          <p className="auth-sub">Patients, doctors and admins sign in here.</p>
 
           {error && <Alert tone="danger">{error}</Alert>}
 
@@ -120,6 +126,9 @@ export default function Login() {
               </button>
               <button type="button" className="demo-btn" onClick={() => fillDemo('doctor')}>
                 Fill doctor
+              </button>
+              <button type="button" className="demo-btn" onClick={() => fillDemo('admin')}>
+                Fill admin
               </button>
             </div>
           </div>

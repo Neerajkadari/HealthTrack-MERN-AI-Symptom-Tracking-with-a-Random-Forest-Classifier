@@ -2,7 +2,7 @@
 
 ## What was tested
 
-42 automated tests across six files, plus a full manual pass through every screen against a real MongoDB.
+49 automated tests across seven files, plus a full manual pass through every screen against a real MongoDB.
 
 ```bash
 npm test          # inside server/, or `npm test` at the repo root
@@ -17,12 +17,13 @@ The tests run against **mongodb-memory-server**, a real MongoDB that exists only
 | `test/analytics.test.js` | 7 | summary maths, frequency grouping of "Head ache"/"head ache!", patterns needing two entries, distribution bands, summary and trend routes, unknown section |
 | `test/ml.test.js` | 9 | forest accuracy ≥ 90% on the held-aside rows, vocabulary size, prediction shape, safety rules, negation, synonym matching, assessment API, automatic assessment on save, unknown symptom (422), nothing recognised (422), model info |
 | `test/doctor.test.js` | 9 | role boundaries both ways, overview counts, directory contents, search and flag filter, patient detail by code, unknown code 404, doctor running the model |
+| `test/admin.test.js` | 7 | overview lists patients and doctors with counts, admin routes closed to patients and doctors, creating a doctor who can then sign in, duplicate email and weak password refused, switching a patient off blocks sign-in and an existing token, switching back on restores it, an admin cannot switch their own account off, a non-boolean status is refused |
 
 ## Results
 
 ```
-# tests 42
-# pass 42
+# tests 49
+# pass 49
 # fail 0
 ```
 

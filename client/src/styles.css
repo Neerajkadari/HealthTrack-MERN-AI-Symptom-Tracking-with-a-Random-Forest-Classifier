@@ -2,7 +2,7 @@
  * styles.css
  * -----------------------------------------------------------------------------
  * Purpose: the whole visual system in one file: colours, type, layout, and the
- * small set of components used across both portals.
+ * small set of components used across every portal.
  *
  * It is one plain stylesheet rather than a framework because the app has about
  * fifteen visual pieces. Everything is named by what it is (.card, .stat, .pill)

@@ -87,7 +87,7 @@ On the server side, a missing database is not hidden: `/api/health` returns **50
 16. **What is the biggest weakness?** The model's data. It is small and regular, so the accuracy figure flatters it; real evaluation needs messier, real-world data.
 17. **How do you deploy it?** Render runs the Node service, MongoDB Atlas holds the data, and the same service also serves the built React files so the app is one URL. `NODE_ENV=production` switches Express to serving `client/dist`, `MONGODB_URI` is the Atlas connection string, and the build script installs the client with its dev dependencies because Vite is only needed at build time.
 18. **What did you learn rebuilding this from Python?** Document modelling: in SQL you normalise and join; here you decide what belongs in one document and accept that analytics move into application code.
-19. **Why is there no admin portal here?** The product question was patient-to-doctor, and the role boundary is already shown with two roles. The earlier version had one; leaving it out was a scope decision, not an oversight.
+19. **Why does the admin portal see so little?** Because an admin's job is access, not care. An admin creates doctor accounts and switches accounts on or off, and the admin API returns accounts and counts, never symptom text. If I had given the admin the clinical routes too, the third role would have added attack surface without adding a product capability.
 20. **What would you do with two more weeks?** Playwright tests, refresh tokens, Redis for the rate limiter, a per-patient cached summary, and a bigger, messier evaluation set for the model.
 
 ## A three-minute demo script

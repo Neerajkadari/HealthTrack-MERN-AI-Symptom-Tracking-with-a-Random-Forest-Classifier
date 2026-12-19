@@ -88,7 +88,7 @@ router.post(
 
 /**
  * POST /api/auth/login
- * One route for both roles: the account row decides which portal the client opens.
+ * One route for every role: the account row decides which portal the client opens.
  */
 router.post(
   '/login',

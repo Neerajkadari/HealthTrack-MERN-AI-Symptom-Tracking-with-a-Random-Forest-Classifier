@@ -4,11 +4,11 @@ Four collections. Every field below exists in `server/src/models/`.
 
 ## `users`
 
-One document per account. Patients and doctors live in the same collection, separated by `role`.
+One document per account. Patients, doctors and admins live in the same collection, separated by `role`.
 
 | Field | Type | Notes |
 |---|---|---|
-| `role` | string, `patient` or `doctor` | indexed |
+| `role` | string, `patient`, `doctor` or `admin` | indexed |
 | `fullName` | string, max 120 | |
 | `email` | string, unique, lower-cased | the login identity |
 | `passwordHash` | string | bcrypt, cost 10 |

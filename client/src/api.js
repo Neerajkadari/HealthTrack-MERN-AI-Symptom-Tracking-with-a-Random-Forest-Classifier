@@ -103,6 +103,10 @@ export const endpoints = {
   doctorPatientAnalytics: (code, section) => api(`/api/doctor/patients/${code}/analytics/${section}`),
   doctorRunAssessment: (code, body = {}) => api(`/api/doctor/patients/${code}/assessments`, { method: 'POST', body }),
 
+  adminOverview: () => api('/api/admin/overview'),
+  adminCreateDoctor: (body) => api('/api/admin/doctors', { method: 'POST', body }),
+  adminSetStatus: (id, isActive) => api(`/api/admin/users/${id}/status`, { method: 'PATCH', body: { isActive } }),
+
   modelInfo: () => api('/api/ml/info'),
   modelSymptoms: () => api('/api/ml/symptoms'),
 };

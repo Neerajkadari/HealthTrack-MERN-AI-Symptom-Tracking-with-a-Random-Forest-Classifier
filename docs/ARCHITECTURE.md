@@ -38,7 +38,7 @@ Take "a patient saves a symptom":
 
 | Decision | Why | What it costs |
 |---|---|---|
-| One `users` collection with a `role` field, not three tables | All roles share the same fields; queries stay simple in a document store | `patientCode` is empty on doctor documents |
+| One `users` collection with a `role` field, not three tables | All roles share the same fields; queries stay simple in a document store | `patientCode` is empty on doctor and admin documents |
 | JWT, not server sessions | No session store to run; the token works across restarts | Sign-out is client-side; a stolen token is valid until it expires. The API re-reads the user every request, so deactivation is immediate. |
 | Patient routes are `/patients/me/*` | No id in the URL means nothing to tamper with | A doctor needs a separate route tree (`/doctor/patients/:code`) |
 | Patient code (`HT-P-2026-00007`) as the doctor's handle | Readable and shareable in a clinic | One extra indexed lookup per doctor request |
@@ -48,7 +48,7 @@ Take "a patient saves a symptom":
 | The model artifact is a JSON file in the repo | Boot is instant and the deploy has no training step | 90 KB in the repo; retraining is a manual `npm run train` |
 | Analytics computed in JS from loaded entries | The same functions serve both portals and are testable without a database | The view reads up to 1,000 entries; a huge history would need an aggregation |
 | Directory merges one aggregation with one user query | Readable, and one query per screen instead of one per patient | In-memory merge and sort; fine at demo scale, noted in DATA-MODEL.md |
-| No admin portal | The product question was patient-to-doctor; the role boundary is already shown with two roles | The earlier version's account management and audit log are not here |
+| A third role, admin, with a narrow scope | Someone has to create doctor accounts and switch a departed employee off; a public form that can mint clinical access would be a hole | Admins see accounts and counts only, never symptom text. There is no audit log yet |
 | In-memory rate limiter | No Redis to run | Per process, not per cluster |
 | A built-in MongoDB for local runs (`server/src/dev/local-db.js`) | A Windows user should not have to install MongoDB to see the app; `start.bat` starts it and keeps the data in `server/.data/mongo` | One 80 MB download on first use, and about 300 MB of disk. The deployed app never uses this path: `MONGODB_URI` points at the Railway database or Atlas. |
 

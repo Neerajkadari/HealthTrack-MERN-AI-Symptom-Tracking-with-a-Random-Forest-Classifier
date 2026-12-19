@@ -66,6 +66,20 @@ Every error has the same shape:
 | POST | `/api/doctor/patients/:patientCode/assessments` | run the model for that patient |
 | GET | `/api/doctor/patients/:patientCode/assessments` | their previous results |
 
+## Admin (`role: admin`)
+
+Account management only. These routes never return symptom text or model output; reading a patient's record is a clinical act and stays with doctors.
+
+| Method | Path | Body / query | Returns |
+|---|---|---|---|
+| GET | `/api/admin/overview` | — | `{totals, patients, doctors, admins}`; each patient carries `totalEntries` and `lastEntryAt` |
+| POST | `/api/admin/doctors` | `{fullName, email, password}` | 201 `{message, user}`; 409 if the email is taken, 400 with field messages if a field is invalid |
+| PATCH | `/api/admin/users/:id/status` | `{isActive: true \| false}` | `{message, user}`; 400 when an admin targets their own account |
+
+`totals` is `{patients, activePatients, doctors, activeDoctors, admins, entries, assessments}`.
+
+Switching an account off keeps every record and blocks sign-in immediately, including requests made with a token issued before the switch: the auth middleware re-reads the account on every request.
+
 ## Model
 
 | Method | Path | Who | Notes |

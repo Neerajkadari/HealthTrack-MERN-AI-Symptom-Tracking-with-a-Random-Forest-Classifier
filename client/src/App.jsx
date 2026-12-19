@@ -3,9 +3,10 @@
  * -----------------------------------------------------------------------------
  * Purpose: the route table and the access rules.
  *
- * Two portals, one app:
+ * Three portals, one app:
  *   /app/*     the patient portal   (role "patient")
  *   /clinic/*  the doctor's clinic  (role "doctor")
+ *   /admin/*   account management   (role "admin")
  *
  * The guard component is the client-side half of access control. The server
  * enforces the same rules independently: hiding a page is a convenience, not a
@@ -26,6 +27,7 @@ import Profile from './pages/patient/Profile.jsx';
 import DoctorOverview from './pages/doctor/Overview.jsx';
 import DoctorPatients from './pages/doctor/Patients.jsx';
 import PatientDetail from './pages/doctor/PatientDetail.jsx';
+import AdminOverview from './pages/admin/Overview.jsx';
 
 // The menu for each portal. Keeping them here means the layout never hard-codes
 // a path that the router does not have.
@@ -41,6 +43,18 @@ const DOCTOR_NAV = [
   { to: '/clinic/overview', label: 'Overview' },
   { to: '/clinic/patients', label: 'Patients' },
 ];
+
+const ADMIN_NAV = [{ to: '/admin/overview', label: 'Accounts' }];
+
+/**
+ * Where each role belongs. Kept in one function so a new role cannot be added to
+ * the router and forgotten in three separate redirects.
+ */
+function homeFor(role) {
+  if (role === 'doctor') return '/clinic/overview';
+  if (role === 'admin') return '/admin/overview';
+  return '/app/dashboard';
+}
 
 /** Full-page loading state while the saved session is being checked. */
 function LoadingScreen() {
@@ -62,7 +76,7 @@ function RequireRole({ role, children }) {
   if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== role) {
-    return <Navigate to={user.role === 'doctor' ? '/clinic/overview' : '/app/dashboard'} replace />;
+    return <Navigate to={homeFor(user.role)} replace />;
   }
   return children;
 }
@@ -72,14 +86,14 @@ function Home() {
   const { user, loading } = useAuth();
   if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={user.role === 'doctor' ? '/clinic/overview' : '/app/dashboard'} replace />;
+  return <Navigate to={homeFor(user.role)} replace />;
 }
 
 /** Signed-in visitors should not see the login form again. */
 function GuestOnly({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <LoadingScreen />;
-  if (user) return <Navigate to={user.role === 'doctor' ? '/clinic/overview' : '/app/dashboard'} replace />;
+  if (user) return <Navigate to={homeFor(user.role)} replace />;
   return children;
 }
 
@@ -122,6 +136,19 @@ export default function App() {
             <Route path="overview" element={<DoctorOverview />} />
             <Route path="patients" element={<DoctorPatients />} />
             <Route path="patients/:patientCode" element={<PatientDetail />} />
+          </Route>
+
+          {/* Admin portal: account management only, no clinical pages */}
+          <Route
+            path="/admin"
+            element={
+              <RequireRole role="admin">
+                <Layout nav={ADMIN_NAV} portalName="Administration" />
+              </RequireRole>
+            }
+          >
+            <Route index element={<Navigate to="overview" replace />} />
+            <Route path="overview" element={<AdminOverview />} />
           </Route>
 
           {/* Home and anything unknown */}
