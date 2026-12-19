@@ -4,9 +4,9 @@ Patient symptom tracking that clinicians can follow. Patients log how they feel;
 
 This is a **MERN rebuild** of an earlier HealthTrack that used FastAPI, SQLAlchemy, SQLite and a scikit-learn model in Python. Same product, different stack: **MongoDB, Express, React, Node**.
 
-- Live URL: _add yours after deploying_ (see [docs/DEPLOY-RAILWAY.md](docs/DEPLOY-RAILWAY.md))
+- Live URL: **https://healthtrack-mern.onrender.com** (see [docs/DEPLOY-RENDER.md](docs/DEPLOY-RENDER.md))
 - Screenshots: [`screenshots/`](screenshots)
-- Deployed on Railway, one project: a MongoDB service plus one Node service that also serves the React build.
+- Deployed on Render with the database on MongoDB Atlas: one Node service that also serves the React build.
 
 ## What it does
 
@@ -31,7 +31,7 @@ Rules the app enforces:
 | API | Node + Express | REST routes, JWT auth, role middleware, one error shape. |
 | Front end | React + React Router (Vite) | Two role-based portals in one app, protected routes, no page reloads. |
 | Model | Random Forest in plain JavaScript | No Python in a MERN app. 200 trees, same public dataset, 97.6% on the held-aside test rows. |
-| Hosting | Railway (one project: MongoDB + app) | One dashboard, one URL, free tier with no card. |
+| Hosting | Render + MongoDB Atlas | One URL for the app, a free M0 cluster for the data, no card needed. |
 
 ## Run it on Windows (two double-clicks)
 
@@ -141,7 +141,8 @@ healthtrack-mern/
 | [docs/API.md](docs/API.md) | Every endpoint with its request, response and error cases. |
 | [docs/ML.md](docs/ML.md) | How the model trains, how it predicts, what it cannot do, and the questions it invites. |
 | [docs/INTERVIEW-GUIDE.md](docs/INTERVIEW-GUIDE.md) | The five questions this project exists to answer, plus a code tour and 20 likely questions. |
-| [docs/DEPLOY-RAILWAY.md](docs/DEPLOY-RAILWAY.md) | Exact steps from an empty Railway account to a live URL. |
+| [docs/DEPLOY-RENDER.md](docs/DEPLOY-RENDER.md) | Exact steps from an empty Atlas and Render account to a live URL. |
+| [docs/DEPLOY-RAILWAY.md](docs/DEPLOY-RAILWAY.md) | The same deployment on Railway, if you prefer that host. |
 | [docs/RUN-LOCALLY.md](docs/RUN-LOCALLY.md) | Local setup, including the two-terminal dev flow and common errors. |
 | [docs/TEST-REPORT.md](docs/TEST-REPORT.md) | What was tested, how, and what the results were. |
 

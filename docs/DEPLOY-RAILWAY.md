@@ -1,3 +1,5 @@
+> **Note:** this project is deployed on **Render with MongoDB Atlas**. See [DEPLOY-RENDER.md](DEPLOY-RENDER.md) for the steps actually used. This file is kept for anyone who prefers Railway.
+
 # Deploy on Railway
 
 One project, two services:
