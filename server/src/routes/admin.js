@@ -312,13 +312,27 @@ router.get(
   '/audit',
   asyncHandler(async (req, res) => {
     const actorRole = ['patient', 'doctor', 'admin', 'anonymous'].includes(req.query.actorRole) ? req.query.actorRole : null;
-    const action = typeof req.query.action === 'string' ? req.query.action.trim() : '';
+    // `action` is a prefix, or a comma-separated list of prefixes. The list is what
+    // lets the audit page offer the original's grouped filter (Patient account
+    // covers two different action names, for example).
+    const actionParam = typeof req.query.action === 'string' ? req.query.action.trim() : '';
+    const actionPrefixes = actionParam
+      .split(',')
+      .map((prefix) => prefix.trim())
+      .filter(Boolean)
+      .slice(0, 10);
     const page = Math.max(Number(req.query.page) || 1, 1);
     const pageSize = Math.min(Math.max(Number(req.query.pageSize) || 20, 1), 100);
 
     const filter = {};
     if (actorRole) filter.actorRole = actorRole;
-    if (action) filter.action = new RegExp('^' + action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    if (actionPrefixes.length === 1) {
+      filter.action = new RegExp('^' + actionPrefixes[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    } else if (actionPrefixes.length > 1) {
+      filter.$or = actionPrefixes.map((prefix) => ({
+        action: new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
+      }));
+    }
 
     const [total, rows] = await Promise.all([
       AuditLog.countDocuments(filter),

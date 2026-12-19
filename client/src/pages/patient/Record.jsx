@@ -175,6 +175,9 @@ export default function RecordSymptom() {
 
           <Field label="Notes (optional)" htmlFor="notes" error={fieldErrors.notes} hint="Anything else that seems relevant.">
             <Textarea id="notes" value={form.notes} onChange={update('notes')} rows={4} maxLength={2000} />
+            {/* The original counted the notes as you typed, so the limit is never a
+                surprise halfway through a sentence. */}
+            <p className="char-count">{form.notes.length}/2000</p>
           </Field>
 
           <div className="row-actions">

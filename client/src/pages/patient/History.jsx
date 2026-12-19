@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react';
 import { endpoints } from '../../api.js';
 import { Alert, Badge, Button, Card, EmptyState, SeverityPill, Spinner } from '../../components/ui.jsx';
-import { formatDateTime } from '../../format.js';
+import { formatDate, formatTime } from '../../format.js';
 
 const PAGE_SIZE = 10;
 
@@ -71,7 +71,8 @@ export default function History() {
                   <th>Severity</th>
                   <th>Duration</th>
                   <th>Notes</th>
-                  <th>Recorded</th>
+                  <th>Date</th>
+                  <th>Time</th>
                 </tr>
               </thead>
               <tbody>
@@ -86,7 +87,8 @@ export default function History() {
                     <td><SeverityPill value={entry.severity} /></td>
                     <td className="muted">{entry.duration || '—'}</td>
                     <td className="muted">{entry.notes || '—'}</td>
-                    <td>{formatDateTime(entry.createdAt)}</td>
+                    <td>{formatDate(entry.createdAt)}</td>
+                    <td>{formatTime(entry.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

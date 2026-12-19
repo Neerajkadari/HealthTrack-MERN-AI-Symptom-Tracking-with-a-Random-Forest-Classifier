@@ -71,8 +71,8 @@ test('the audit log records the admin actions', async ({ page }) => {
   // The seeded demo data comes with history, so the log is not empty.
   await expect(page.locator('table.table tbody tr').first()).toBeVisible();
 
-  // Filter to the admin actions; the box is a prefix filter on the action name.
-  await page.getByPlaceholder('Action starts with… e.g. auth. or admin.').fill('admin.');
+  // Filter to the admin actions with the grouped dropdown the original had.
+  await page.getByLabel('Filter by action').selectOption('admin.');
   await expect(page).toHaveURL(/action=admin\./);
   await expect(page.locator('table.table tbody tr').first()).toBeVisible();
   await expect(page.locator('table.table tbody tr td code').first()).toHaveText(/^admin\./);

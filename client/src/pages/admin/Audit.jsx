@@ -15,8 +15,21 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { endpoints } from '../../api.js';
-import { Alert, Badge, Button, Card, EmptyState, Input, Select, Spinner } from '../../components/ui.jsx';
+import { Alert, Badge, Button, Card, EmptyState, Select, Spinner } from '../../components/ui.jsx';
 import { formatDateTime } from '../../format.js';
+
+// The grouped action filter the original offered. Each entry is a list of action
+// prefixes; the API matches any of them, so one group can span several actions
+// (a patient's account actions are two different names).
+const ACTION_GROUPS = [
+  ['', 'All actions'],
+  ['auth.', 'Sign in / out'],
+  ['patient.register,patient.profile_update', 'Patient account'],
+  ['patient.symptom_create', 'Symptom entries'],
+  ['patient.assessment_manual', 'ML analyses'],
+  ['doctor.', 'Doctor views'],
+  ['admin.', 'Admin actions'],
+];
 
 const ACTOR_ROLES = [
   ['', 'Any actor'],
@@ -32,7 +45,6 @@ export default function AdminAudit() {
   const action = searchParams.get('action') || '';
   const page = Number(searchParams.get('page')) || 1;
 
-  const [actionText, setActionText] = useState(action);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -45,15 +57,6 @@ export default function AdminAudit() {
     if (key !== 'page') next.delete('page');
     setSearchParams(next);
   }
-
-  // Debounce the action filter the same way the search boxes do.
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (actionText !== action) setView('action', actionText.trim());
-    }, 300);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actionText]);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,19 +92,28 @@ export default function AdminAudit() {
 
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <Card title="Events" subtitle="Filter by the kind of account that acted, or by action name.">
+      <Card title="Events" subtitle="Filter by the kind of account that acted, or by group of actions.">
         <div className="row-actions" style={{ marginBottom: 14 }}>
-          <Select value={actorRole} onChange={(event) => setView('actorRole', event.target.value)} style={{ maxWidth: 200 }}>
+          <Select
+            value={ACTOR_ROLES.some(([value]) => value === actorRole) ? actorRole : ''}
+            onChange={(event) => setView('actorRole', event.target.value)}
+            aria-label="Filter by actor type"
+            style={{ maxWidth: 200 }}
+          >
             {ACTOR_ROLES.map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </Select>
-          <Input
-            placeholder="Action starts with… e.g. auth. or admin."
-            value={actionText}
-            onChange={(event) => setActionText(event.target.value)}
-            style={{ maxWidth: 300 }}
-          />
+          <Select
+            value={ACTION_GROUPS.some(([value]) => value === action) ? action : ''}
+            onChange={(event) => setView('action', event.target.value)}
+            aria-label="Filter by action"
+            style={{ maxWidth: 220 }}
+          >
+            {ACTION_GROUPS.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </Select>
         </div>
 
         {loading ? (

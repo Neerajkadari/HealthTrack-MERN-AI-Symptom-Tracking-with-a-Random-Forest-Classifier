@@ -149,6 +149,8 @@ export default function Dashboard() {
                 <tr>
                   <th>Symptom</th>
                   <th>Severity</th>
+                  <th>Duration</th>
+                  <th>Notes</th>
                   <th>When</th>
                 </tr>
               </thead>
@@ -160,6 +162,8 @@ export default function Dashboard() {
                       {entry.safetyFlags.length > 0 && <Badge tone="danger">rule</Badge>}
                     </td>
                     <td><SeverityPill value={entry.severity} /></td>
+                    <td className="muted">{entry.duration || '—'}</td>
+                    <td className="muted">{entry.notes || '—'}</td>
                     <td title={formatDateTime(entry.createdAt)}>{formatRelative(entry.createdAt)}</td>
                   </tr>
                 ))}

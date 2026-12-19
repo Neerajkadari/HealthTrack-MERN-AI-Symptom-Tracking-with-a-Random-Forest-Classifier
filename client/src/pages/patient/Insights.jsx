@@ -15,6 +15,7 @@
 import { useEffect, useState } from 'react';
 import { endpoints } from '../../api.js';
 import { Alert, Bar, Button, Card, ConfidenceNote, EmptyState, ScoreBar, SeverityPill, Spinner } from '../../components/ui.jsx';
+import { ScoreBars } from '../../components/charts.jsx';
 import { formatDateTime, formatPercent, formatRelative } from '../../format.js';
 
 export default function Insights() {
@@ -115,20 +116,20 @@ export default function Insights() {
           {!distribution || distribution.total === 0 ? (
             <EmptyState title="No scores yet">Severity is the 1 to 10 number you set on each entry.</EmptyState>
           ) : (
-            <ul className="bar-list">
-              {distribution.bands.map((band) => (
-                <li key={band.band}>
-                  <span className="bar-list-label">{band.band}</span>
-                  <Bar value={band.count} max={bandMax} tone="severity" />
-                  <span className="bar-list-value">{band.count}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {distribution && distribution.total > 0 && (
-            <p className="muted">
-              {distribution.total} entr{distribution.total === 1 ? 'y' : 'ies'} in total.
-            </p>
+            <>
+              {/* One bar per score, the way the original drew it, then the three
+                  bands as a plain-language summary underneath. */}
+              <ScoreBars byScore={distribution.byScore} total={distribution.total} />
+              <ul className="bar-list">
+                {distribution.bands.map((band) => (
+                  <li key={band.band}>
+                    <span className="bar-list-label">{band.band}</span>
+                    <Bar value={band.count} max={bandMax} tone="severity" />
+                    <span className="bar-list-value">{band.count}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </Card>
       </div>

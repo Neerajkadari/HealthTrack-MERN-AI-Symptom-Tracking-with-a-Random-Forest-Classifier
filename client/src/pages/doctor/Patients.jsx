@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { endpoints } from '../../api.js';
 import { Alert, Badge, Button, Card, EmptyState, Input, Select, SeverityPill, Spinner } from '../../components/ui.jsx';
-import { formatRelative } from '../../format.js';
+import { formatDate, formatRelative } from '../../format.js';
 
 export default function DoctorPatients() {
   // The URL is the single source of truth for the filters.
@@ -121,6 +121,9 @@ export default function DoctorPatients() {
           <EmptyState title="No patients match">Try a different search, or clear the review filter.</EmptyState>
         ) : (
           <>
+            <p className="muted result-count">
+              {data.total} {data.total === 1 ? 'patient' : 'patients'} match this view.
+            </p>
             <table className="table">
               <thead>
                 <tr>
@@ -131,6 +134,7 @@ export default function DoctorPatients() {
                   <th>Latest</th>
                   <th>Review</th>
                   <th>Last entry</th>
+                  <th>Registered</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,6 +156,7 @@ export default function DoctorPatients() {
                       {patient.redFlagEntries === 0 && patient.highSeverityEntries === 0 && <span className="muted">—</span>}
                     </td>
                     <td>{formatRelative(patient.lastEntryAt)}</td>
+                    <td className="muted">{formatDate(patient.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

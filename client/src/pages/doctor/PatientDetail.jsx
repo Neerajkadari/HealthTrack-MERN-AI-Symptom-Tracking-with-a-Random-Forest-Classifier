@@ -12,7 +12,8 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { endpoints } from '../../api.js';
 import TrendChart from '../../components/TrendChart.jsx';
-import { Alert, Badge, Button, Card, ConfidenceNote, EmptyState, ScoreBar, SeverityPill, Spinner, StatCard } from '../../components/ui.jsx';
+import { Alert, Badge, Bar, Button, Card, ConfidenceNote, EmptyState, ScoreBar, SeverityPill, Spinner, StatCard } from '../../components/ui.jsx';
+import { ScoreBars } from '../../components/charts.jsx';
 import { formatDate, formatDateTime, formatGender, formatPercent, formatRelative } from '../../format.js';
 
 export default function PatientDetail() {
@@ -75,7 +76,16 @@ export default function PatientDetail() {
   if (error) return <Alert tone="danger">{error}</Alert>;
   if (!record) return null;
 
-  const { patient, summary, insights, recentAssessments, safetyFlagEntries = [] } = record;
+  const {
+    patient,
+    summary,
+    insights,
+    recentAssessments,
+    safetyFlagEntries = [],
+    frequency = [],
+    severityDistribution = null,
+    patterns = [],
+  } = record;
   const latestAssessment = recentAssessments[0] || null;
 
   return (
@@ -95,6 +105,19 @@ export default function PatientDetail() {
         <Button onClick={runAnalysis} loading={running}>Run analysis</Button>
       </header>
 
+      {/* The identity and contact facts the original put at the top of the record:
+          a doctor phoning this patient needs them on the same screen. */}
+      <Card>
+        <dl className="facts facts-inline">
+          <div><dt>Age</dt><dd>{patient.age ?? '—'}</dd></div>
+          <div><dt>Gender</dt><dd>{formatGender(patient.gender) || '—'}</dd></div>
+          <div><dt>Registered</dt><dd>{formatDate(patient.createdAt)}</dd></div>
+          <div><dt>Status</dt><dd>{patient.isActive ? 'Active' : 'Switched off'}</dd></div>
+          <div><dt>Email</dt><dd>{patient.email}</dd></div>
+          <div><dt>Phone</dt><dd>{patient.phone || '—'}</dd></div>
+        </dl>
+      </Card>
+
       {runError && <Alert tone="warning" title="The model could not run">{runError}</Alert>}
 
       <div className="stat-grid">
@@ -107,9 +130,16 @@ export default function PatientDetail() {
         />
         <StatCard label="Average severity" value={summary.averageSeverityAll ?? '—'} hint="all entries" />
         <StatCard
-          label="Needs review"
-          value={summary.highSeverityEntries + summary.redFlagEntries}
-          hint={`${summary.redFlagEntries} safety rule, ${summary.highSeverityEntries} high severity`}
+          label="High severity"
+          value={summary.highSeverityEntries}
+          hint={`${summary.highSeverityThreshold}/10 or above`}
+          tone={summary.highSeverityEntries > 0 ? 'danger' : 'default'}
+        />
+        {/* Rules and the model are separate systems, so the counts stay separate. */}
+        <StatCard
+          label="Rule-flagged entries"
+          value={summary.redFlagEntries}
+          hint="explicit red-flag rules"
           tone={summary.redFlagEntries > 0 ? 'danger' : 'default'}
         />
       </div>
@@ -118,7 +148,77 @@ export default function PatientDetail() {
         <TrendChart points={trend} threshold={summary.highSeverityThreshold} />
       </Card>
 
+      {/* The same three views the original showed on this record: what repeats,
+          how often, and how the scores are spread. */}
       <div className="grid-2">
+        <Card title="Symptom frequency" subtitle="Across every entry this patient has logged.">
+          {frequency.length === 0 ? (
+            <EmptyState title="No entries yet" />
+          ) : (
+            <ul className="bar-list">
+              {frequency.map((row) => (
+                <li key={row.symptom}>
+                  <span className="bar-list-label">{row.symptom}</span>
+                  <Bar value={row.count} max={Math.max(1, ...frequency.map((item) => item.count))} />
+                  <span className="bar-list-value">{row.count}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Severity distribution" subtitle="One bar per score, then the three bands.">
+          {!severityDistribution || severityDistribution.total === 0 ? (
+            <EmptyState title="No entries yet" />
+          ) : (
+            <>
+              <ScoreBars byScore={severityDistribution.byScore} total={severityDistribution.total} />
+              <ul className="bar-list">
+                {severityDistribution.bands.map((band) => (
+                  <li key={band.band}>
+                    <span className="bar-list-label">{band.band}</span>
+                    <Bar value={band.count} max={Math.max(1, ...severityDistribution.bands.map((item) => item.count))} tone="severity" />
+                    <span className="bar-list-value">{band.count}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Card>
+      </div>
+
+      <div className="grid-2">
+        <Card title="Repeated symptoms" subtitle="Symptoms logged more than once, and how they moved.">
+          {patterns.length === 0 ? (
+            <EmptyState title="No repeats yet">A symptom appears here once it has been logged twice.</EmptyState>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Symptom</th>
+                  <th>Times</th>
+                  <th>Average</th>
+                  <th>First to latest</th>
+                  <th>Last seen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {patterns.map((row) => (
+                  <tr key={row.symptom}>
+                    <td>{row.symptom}</td>
+                    <td>{row.count}</td>
+                    <td><SeverityPill value={Math.round(row.averageSeverity)} /></td>
+                    <td className="muted">
+                      {row.firstSeverity}/10 to {row.latestSeverity}/10 · {row.severityChange}
+                    </td>
+                    <td title={formatDateTime(row.lastSeen)}>{formatRelative(row.lastSeen)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+
         {/* Pattern notes */}
         <Card title="Pattern notes">
           <ul className="notes">
@@ -127,9 +227,10 @@ export default function PatientDetail() {
             ))}
           </ul>
         </Card>
+      </div>
 
-        {/* The model's latest view */}
-        <Card title="Model result" subtitle={latestAssessment ? `model ${latestAssessment.modelVersion}` : 'not run yet'}>
+      {/* The model's latest view, with every earlier run listed under it */}
+      <Card title="Model result" subtitle={latestAssessment ? `model ${latestAssessment.modelVersion}` : 'not run yet'}>
           {latestAssessment ? (
             <>
               <p className="assessment-condition">{latestAssessment.predictedCondition}</p>
@@ -145,8 +246,32 @@ export default function PatientDetail() {
               The model needs entries it recognises.
             </EmptyState>
           )}
-        </Card>
-      </div>
+
+          {/* Every stored result, not just the newest: the original listed them,
+              and a clinician comparing two runs needs both. */}
+          {recentAssessments.length > 1 && (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Pattern</th>
+                  <th>Score</th>
+                  <th>Inputs</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentAssessments.slice(1).map((item) => (
+                  <tr key={item.id}>
+                    <td title={formatDateTime(item.createdAt)}>{formatRelative(item.createdAt)}</td>
+                    <td>{item.predictedCondition}</td>
+                    <td>{formatPercent(item.modelScore)}</td>
+                    <td className="muted">{item.inputSymptoms.join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+      </Card>
 
       <Card title="Entries" subtitle="Newest first, up to 15 shown.">
         {entries.length === 0 ? (

@@ -96,6 +96,25 @@ describe('a patient action and its audit row', () => {
   });
 });
 
+describe('the audit filters', () => {
+  test('one group of prefixes matches every action in it', async () => {
+    const patient = await registerPatient(app);
+    await request(app).patch('/api/patients/me').set(auth(patient.token)).send({ fullName: 'Grouped Filter' });
+    await request(app).post('/api/patients/me/symptoms').set(auth(patient.token)).send({ description: 'Cough', severity: 3 });
+
+    // "Patient account" is two different action names, which is why the filter
+    // accepts a list: the page offers one dropdown for both.
+    const grouped = await request(app)
+      .get('/api/admin/audit?action=' + encodeURIComponent('patient.register,patient.profile_update'))
+      .set(auth(admin.token));
+    assert.equal(grouped.status, 200);
+    const actions = grouped.body.items.map((row) => row.action);
+    assert.ok(actions.includes('patient.profile_update'));
+    assert.ok(actions.includes('patient.register'));
+    assert.ok(!actions.includes('patient.symptom_create'));
+  });
+});
+
 describe('the log is part of the action', () => {
   test('a symptom is not reported as saved when its audit row cannot be written', async () => {
     const patient = await registerPatient(app);

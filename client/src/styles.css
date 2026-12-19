@@ -688,3 +688,50 @@ a:hover {
   .bar-list-label { min-width: 100%; }
   .chip { font-size: 11px; }
 }
+
+/* ---------------------------------------------------------------------------
+ * Per-score severity bars and the two-line daily activity chart.
+ * Kept with the other chart styles at the end of the file.
+ * ------------------------------------------------------------------------- */
+
+.score-bars { display: grid; gap: 8px; }
+.score-bars-plot { display: flex; align-items: flex-end; gap: 6px; height: 150px; }
+.score-bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; }
+.score-bar-count { font-size: 10.5px; color: var(--muted); min-height: 13px; }
+.score-bar-track { flex: 1; width: 100%; display: flex; align-items: flex-end; background: #f3f6f9; border-radius: 4px; overflow: hidden; }
+.score-bar-fill { width: 100%; border-radius: 4px 4px 0 0; }
+.score-bar-low { background: var(--teal, #0f766e); }
+.score-bar-medium { background: #d97706; }
+.score-bar-high { background: #b91c1c; }
+.score-bar-label { font-size: 10.5px; color: var(--muted); }
+.score-bars-axis { margin: 0; text-align: center; font-size: 11.5px; color: var(--muted); }
+
+.daily-chart svg { width: 100%; height: auto; display: block; }
+.daily-grid { stroke: var(--line-soft, #e6ecf1); stroke-width: 1; }
+.daily-line { fill: none; stroke-width: 2.2; }
+.daily-line-entries { stroke: var(--navy, #14304a); }
+.daily-line-severity { stroke: var(--teal, #0f766e); }
+.daily-dot-entries { fill: var(--navy, #14304a); }
+.daily-dot-severity { fill: var(--teal, #0f766e); }
+.daily-label { font-size: 9.5px; fill: var(--muted); }
+.daily-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.daily-key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+.daily-key-entries { background: var(--navy, #14304a); }
+.daily-key-severity { background: var(--teal, #0f766e); margin-left: 8px; }
+
+/* The facts strip at the top of a doctor's patient record: three pairs per row. */
+.facts-inline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 22px; }
+.facts-inline > div { border-bottom: 1px dashed var(--line-soft); padding-bottom: 8px; }
+
+/* The notes character counter under the record form's textarea. */
+.char-count { margin: 6px 0 0; text-align: right; font-size: 11.5px; color: var(--muted); }
+
+/* "N patients match this view" above a directory table. */
+.result-count { margin: 0 0 10px; font-size: 12.5px; }
+
+@media (max-width: 880px) {
+  .facts-inline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .facts-inline { grid-template-columns: 1fr; }
+}
