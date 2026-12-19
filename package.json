@@ -1,0 +1,19 @@
+{
+  "name": "healthtrack-mern",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HealthTrack rebuilt on the MERN stack: MongoDB, Express, React, Node. Patient symptom tracking with doctor dashboards and a JavaScript symptom-pattern model.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm --prefix server install && npm --prefix client install && npm --prefix client run build",
+    "start": "node server/src/index.js",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "seed": "node server/src/services/seed.js",
+    "train": "node server/src/ml/train.js",
+    "test": "npm --prefix server test",
+    "dev:db": "node server/src/dev/local-db.js"
+  }
+}

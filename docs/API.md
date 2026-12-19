@@ -1,0 +1,89 @@
+# API
+
+Base path: `/api`. Requests and responses are JSON. Protected routes need `Authorization: Bearer <token>`.
+
+Every error has the same shape:
+
+```json
+{ "error": { "message": "Please fix the highlighted fields.", "code": "bad_request",
+             "fields": { "severity": "Severity must be between 1 and 10." } } }
+```
+
+| Status | When |
+|---|---|
+| 400 | invalid input (`bad_request`, `validation_error`) |
+| 401 | not signed in, bad token, expired token, deactivated account (`unauthorized`) |
+| 403 | signed in but the wrong role (`forbidden`) |
+| 404 | not found, or not yours |
+| 409 | duplicate email or duplicate unique value (`conflict`) |
+| 422 | the model cannot use what was sent (`unknown_symptoms`, `no_recognised_symptoms`) |
+| 429 | too many sign-in attempts (`rate_limited`) |
+| 503 | health check while the database is down |
+
+## System
+
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| GET | `/api/health` | anyone | `{status, database, model, uptimeSeconds, time}`; 503 when MongoDB is not connected |
+
+## Auth
+
+| Method | Path | Who | Body / notes |
+|---|---|---|---|
+| POST | `/api/auth/register` | anyone | `{fullName, email, password, confirmPassword, dateOfBirth, gender?, phone?}` → 201 `{token, user}` |
+| POST | `/api/auth/login` | anyone | `{email, password}` → `{token, user}`; 10 attempts per 15 min per IP+email |
+| GET | `/api/auth/me` | signed in | `{user}` |
+| POST | `/api/auth/logout` | signed in | acknowledges; the client discards the token |
+
+`user` is `{id, role, fullName, email, patientCode, dateOfBirth, gender, phone, isActive, isDemo, createdAt}`. The password hash is never returned.
+
+## Patient (`role: patient`)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/patients/me` | `{profile}` including computed `age` |
+| PATCH | `/api/patients/me` | any of `fullName`, `phone`, `gender`, `dateOfBirth` |
+| POST | `/api/patients/me/symptoms` | `{description, severity, duration?, notes?, clientRequestId?}` → 201 `{entry, assessment}`; 200 `{entry, duplicate: true}` when that `clientRequestId` was already saved |
+| GET | `/api/patients/me/symptoms?limit&offset` | `{entries, total, limit, offset}`, newest first |
+| GET | `/api/patients/me/symptoms/:id` | one entry, 404 if it is not theirs |
+| GET | `/api/patients/me/analytics/:section` | `summary`, `severity-trend`, `frequency`, `severity-distribution`, `patterns`, `insights` |
+| POST | `/api/patients/me/assessments` | `{symptoms?: string[]}`; omit `symptoms` to use the last 14 days of entries |
+| GET | `/api/patients/me/assessments?limit` | `{assessments}` |
+
+`symptom` in a response: `{id, description, severity, duration, notes, safetyFlags, createdAt}`.
+
+`assessment` in a response: `{id, createdAt, source, modelVersion, inputSymptoms, predictedCondition, modelScore, alternatives, safetyFlags, disclaimer}`.
+
+## Doctor (`role: doctor`)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/doctor/overview` | `{totals, recentEntries}` |
+| GET | `/api/doctor/patients?q&flag&sort&page&pageSize` | directory; `flag=flagged`, `sort=recent\|severity\|name` |
+| GET | `/api/doctor/patients/:patientCode` | `{patient, summary, insights, recentAssessments}` |
+| GET | `/api/doctor/patients/:patientCode/symptoms?limit&offset` | their entries |
+| GET | `/api/doctor/patients/:patientCode/analytics/:section` | same sections as the patient route |
+| POST | `/api/doctor/patients/:patientCode/assessments` | run the model for that patient |
+| GET | `/api/doctor/patients/:patientCode/assessments` | their previous results |
+
+## Model
+
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| GET | `/api/ml/info` | signed in | version, algorithm, counts, test accuracy, dataset, limitations, disclaimer |
+| GET | `/api/ml/symptoms` | signed in | the 132 symptom names the model accepts |
+
+## Example: log a symptom, then ask for the trend
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"patient@healthtrack.demo","password":"Patient1234"}' | jq -r .token)
+
+curl -s -X POST http://localhost:8080/api/patients/me/symptoms \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"description":"Headache and nausea","severity":6,"duration":"2 days"}'
+
+curl -s http://localhost:8080/api/patients/me/analytics/severity-trend \
+  -H "Authorization: Bearer $TOKEN"
+```

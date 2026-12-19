@@ -1,0 +1,30 @@
+{
+  "name": "healthtrack-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HealthTrack REST API: Express, Mongoose, JWT, and a Random Forest written in JavaScript.",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "seed": "node src/services/seed.js",
+    "train": "node src/ml/train.js",
+    "test": "node --test test/*.test.js",
+    "dev:db": "node src/dev/local-db.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.5.1"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^10.0.2",
+    "supertest": "^7.0.0"
+  }
+}

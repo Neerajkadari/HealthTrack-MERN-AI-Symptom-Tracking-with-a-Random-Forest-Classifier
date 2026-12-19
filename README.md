@@ -1,0 +1,158 @@
+# HealthTrack (MERN)
+
+Patient symptom tracking that clinicians can follow. Patients log how they feel; doctors see the history, the severity trend, repeated patterns and rule-based safety flags. A Random Forest, written in JavaScript, adds a symptom-pattern check with its limits shown in the UI.
+
+This is a **MERN rebuild** of an earlier HealthTrack that used FastAPI, SQLAlchemy, SQLite and a scikit-learn model in Python. Same product, different stack: **MongoDB, Express, React, Node**.
+
+- Live URL: _add yours after deploying_ (see [docs/DEPLOY-RAILWAY.md](docs/DEPLOY-RAILWAY.md))
+- Screenshots: [`screenshots/`](screenshots)
+- Deployed on Railway, one project: a MongoDB service plus one Node service that also serves the React build.
+
+## What it does
+
+| Role | Can do |
+|---|---|
+| Patient | Register, log a symptom (description, severity 1-10, duration, notes), see their history, a severity trend, plain-language pattern notes, and the model's result. Edit their profile. |
+| Doctor | See every patient, a review queue of entries with high severity or a safety-rule hit, one patient's full record, and run the model for that patient. |
+
+Rules the app enforces:
+
+- A patient can only ever read their own record. There is no patient id in a patient's URL to tamper with.
+- A doctor can read any patient's record and run the model, but can never write a patient's entry.
+- A repeated form submission (double click, retried request) saves one entry, not two.
+- Emergency phrases ("chest pain", "slurred speech") raise a red flag from the patient's own words. This is separate from the model, so a model mistake cannot hide an emergency.
+- Model output is always shown with the score, the inputs it used, and a disclaimer.
+
+## Stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Database | MongoDB + Mongoose | Documents fit a symptom entry; schemas still validate every field. |
+| API | Node + Express | REST routes, JWT auth, role middleware, one error shape. |
+| Front end | React + React Router (Vite) | Two role-based portals in one app, protected routes, no page reloads. |
+| Model | Random Forest in plain JavaScript | No Python in a MERN app. 200 trees, same public dataset, 97.6% on the held-aside test rows. |
+| Hosting | Railway (one project: MongoDB + app) | One dashboard, one URL, free tier with no card. |
+
+## Run it on Windows (two double-clicks)
+
+1. Extract the zip anywhere, for example `Desktop\healthtrack-mern`.
+2. Double-click **`setup.bat`**. It checks Node.js (and offers to install it), checks every project file and lists anything missing, creates the settings file, installs the dependencies (asking first), makes sure the trained model exists, builds the web app, and offers the one-time download of the built-in database.
+3. Double-click **`start.bat`**. It starts the database, starts the web server, waits until the app actually answers, then opens **http://localhost:8080**.
+
+No MongoDB installation, no account, no terminal. Two windows open (`HealthTrack database` and `HealthTrack app`); close both to stop everything. Entries are kept in `server\.data\mongo`, so they survive a restart.
+
+### Two database modes
+
+| Mode | When | Where the data lives |
+|---|---|---|
+| **Built-in** (default) | `MONGODB_URI` in `server\.env` is empty | `server\.data\mongo` on this PC. `start.bat` runs a MongoDB inside the project; nothing is installed. |
+| **Configured** | `MONGODB_URI` is set in `server\.env`, e.g. a free Atlas cluster | In that database. `start.bat` uses it and does not start the built-in one. |
+
+The deployed app on Railway always uses the configured mode (its MongoDB service). The built-in mode is for the laptop only.
+
+## Run it on macOS or Linux
+
+```bash
+# 1. Install everything and build the web app
+npm run build
+
+# 2. Settings
+cp .env.example server/.env
+
+# 3. Start the built-in database in one terminal
+npm run dev:db          # prints a mongodb://127.0.0.1:27018 URI
+
+# 4. Start the API and the React dev server (two more terminals)
+MONGODB_URI=mongodb://127.0.0.1:27018 npm run dev:server   # http://localhost:8080
+npm run dev:client                                        # http://localhost:5173
+```
+
+Or, with a MongoDB of your own, set `MONGODB_URI` in `server/.env` and run `npm run seed` once to add the demo accounts.
+
+Open http://localhost:5173 and sign in with one of the demo accounts.
+
+| Account | Email | Password |
+|---|---|---|
+| Doctor | `doctor@healthtrack.demo` | `Doctor1234` |
+| Patient | `patient@healthtrack.demo` | `Patient1234` |
+| Patient | `aarav@healthtrack.demo` | `Patient1234` |
+| Patient | `meera@healthtrack.demo` | `Patient1234` |
+
+All seeded data is synthetic. The sign-in page has two buttons that fill the demo credentials for you.
+
+For a single-process run that serves the built React files (the way Railway runs it):
+
+```bash
+npm run build
+NODE_ENV=production npm start   # http://localhost:8080
+```
+
+## Project layout
+
+```
+healthtrack-mern/
+├── server/                     Express API + the model
+│   ├── src/
+│   │   ├── index.js            entry point: model, database, listen
+│   │   ├── app.js              middleware, routes, static React build
+│   │   ├── config.js           every environment variable in one place
+│   │   ├── db.js               MongoDB connection with retries
+│   │   ├── models/             User, SymptomLog, Assessment, Counter
+│   │   ├── routes/             auth, patients, doctor, ml, health
+│   │   ├── services/           analytics, assessment, patient codes, seed
+│   │   ├── middleware/         auth, errors, rate limit
+│   │   ├── lib/                errors, validation, async wrapper
+│   │   └── ml/                 forest.js, model.js, safety.js, train.js, data/
+│   └── test/                   42 API and model tests (node:test + real MongoDB)
+├── client/                     React app (Vite)
+│   └── src/
+│       ├── pages/patient/      dashboard, record, history, insights, profile
+│       ├── pages/doctor/       overview, patients, patient detail
+│       ├── components/         UI kit, layout, SVG trend chart
+│       ├── api.js              one fetch wrapper, one error type
+│       └── auth.jsx            session context
+├── docs/                       architecture, data model, API, ML, interview guide, deploy
+├── screenshots/                every page, captured from the running app
+├── setup.bat                   Windows: checks everything, installs, builds
+├── start.bat                   Windows: starts the database and the app, opens the browser
+├── railway.json                build and start commands for Railway
+└── .env.example                every setting, documented
+```
+
+## Commands
+
+| Command (run at the repo root) | What it does |
+|---|---|
+| `npm run build` | Installs server and client dependencies, builds the React app into `client/dist`. |
+| `npm start` | Starts the API (and serves `client/dist` when `NODE_ENV=production`). |
+| `npm run dev:server` | API with auto-restart on change. |
+| `npm run dev:client` | Vite dev server on 5173, proxying `/api` to 8080. |
+| `npm run dev:db` | Starts the built-in local MongoDB (data in `server/.data/mongo`). |
+| `npm run seed` | Creates the demo doctor and three demo patients with sample entries. Safe to run twice. |
+| `npm run train` | Retrains the model from `server/src/ml/data/` and rewrites `model.json`. |
+| `npm test` | Runs the API and model tests against an in-memory MongoDB. |
+
+## Documentation
+
+| Document | What is in it |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit, the request path, and the decisions with their trade-offs. |
+| [docs/DATA-MODEL.md](docs/DATA-MODEL.md) | Every collection, every field, every index, and why the shape is what it is. |
+| [docs/API.md](docs/API.md) | Every endpoint with its request, response and error cases. |
+| [docs/ML.md](docs/ML.md) | How the model trains, how it predicts, what it cannot do, and the questions it invites. |
+| [docs/INTERVIEW-GUIDE.md](docs/INTERVIEW-GUIDE.md) | The five questions this project exists to answer, plus a code tour and 20 likely questions. |
+| [docs/DEPLOY-RAILWAY.md](docs/DEPLOY-RAILWAY.md) | Exact steps from an empty Railway account to a live URL. |
+| [docs/RUN-LOCALLY.md](docs/RUN-LOCALLY.md) | Local setup, including the two-terminal dev flow and common errors. |
+| [docs/TEST-REPORT.md](docs/TEST-REPORT.md) | What was tested, how, and what the results were. |
+
+## Honest limits
+
+- The model is trained on a small, very regular public dataset. 97.6% on 42 held-aside rows says little about real patients. It is not clinically validated and its output is not a diagnosis.
+- The score is the share of trees voting for a condition, not a calibrated probability.
+- Real entries are one or two words, far fewer than a training row, so scores are often low and the UI says so.
+- The login rate limiter counts in memory, so it is per process. Several instances would need Redis.
+- There is no admin portal in this rebuild (the earlier version had one). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for that decision.
+
+## Licence
+
+MIT. The training data is a public Kaggle dataset; its source and licence are recorded in `server/src/ml/data/DATASET.md`.

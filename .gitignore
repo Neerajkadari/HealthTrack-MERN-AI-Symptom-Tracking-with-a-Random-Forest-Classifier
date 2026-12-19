@@ -1,0 +1,17 @@
+# Dependencies: reinstalled by `npm install` in each folder
+node_modules/
+
+# Local environment files hold secrets, never commit them
+.env
+server/.env
+client/.env
+
+# Build output produced by `npm run build`
+client/dist/
+
+# The built-in local database (data files and its connection string)
+server/.data/
+
+# Editor and OS noise
+.DS_Store
+.vscode/
