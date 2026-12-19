@@ -199,7 +199,9 @@ a:hover {
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* auto-fit, not a fixed four: the clinic and the patient dashboard now carry five
+     headline cards, and a fifth card on its own row looked like a mistake. */
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 14px;
 }
 
